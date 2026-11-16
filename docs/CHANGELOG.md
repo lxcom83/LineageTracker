@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.0 (additive data change: record type `fungus`, `note.fungi`)
+- Fungi (feature `fungi`, off until turned on in Settings; `js37.js`). Record `fungus` = `{ name, form, species, speciesKey, parentId, generation, stage, stageSince, startDate, substrate, dryKg, wetKg, checkDays, notes, finished }`. Pages `#/fungi` and `#/fungus/<id>`. Log entries are ordinary notes with `note.fungi` = `{ kind: stage | flush | contam | env, ... }` and the tag `sys-fungi`. Contamination uses fixed pick-lists (looks like, stage found, likely cause, result). Efficiency = harvested fresh kg / dry substrate kg, shown as an estimate. Check reminders appear in the Due list. `readable/fungi.csv` in the backup. Species list is culinary only; any other species can be typed.
+- Fix: the "About" list in the note form keeps the current record when it is not in the list (seed trays, sessions), so saving no longer clears the link.
+
+## 0.31.0 (additive data change: `place.hydro`, `note.hydro`)
+- Hydro systems as Places. `place.hydro` = `{ type, since, sites, litres, changeDays }` (`js36.js`: `hydroClean`, `isHydro`). The Place form has a "This is a hydro system" box with type, plant sites, reservoir litres and a reservoir-change interval.
+- Hydro log on the Place page: reservoir change, top-up, reading (EC, pH, water temperature), check, harvest weight and problem, written as ordinary Log entries (`note.hydro` = `{ kind, ec, ph, temp, litres, kg, issue }`, tag `sys-hydro` plus a built-in tag). Readings chart; reservoir change in the Due list.
+- Import accepts the LT-Planner "plan for the app" file (`format: lt-planner-for-app`): beds and hydro systems become Places; planned sowings and reminders are not imported yet and the review list says so.
+
 ## 0.30.2 (no data format change)
 - Kind view: `kindsKept()`, `viewKind()`, `setViewKind()`, `inKindView()` and `kindDefault()` in `js11.js`. When more than one of plants, animals and other things is kept, a header button (`#kindBtn`, `updateKindBtn()` and `kindMenu()` in `js33.js`) shows one kind at a time or everything. The choice is stored on the device only (`localStorage` key `lt.kindview`), never in the records or backups. `keepsNow()` and `keepsKind('product')` follow the view, so wording and features match; the tagged, library, crosses and projects lists filter by it; in the all view tagged rows say Plant or Animal. The "what do you keep" setting is unchanged.
 - AI key from the website account: Settings has a box (`accountKeyHTML()`, `useAccountKey()` in `js14.js`) that opens the locked code copied from the website account page (`LT-AIKEY1:` plus base64 JSON `{p, m, b}`, blob `{v:1, iter, salt, iv, ct}`, PBKDF2-SHA-256 and AES-GCM) with the account password, on the device, and sets the Claude or Gemini key as if typed. No network call.

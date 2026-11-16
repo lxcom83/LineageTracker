@@ -194,7 +194,9 @@ converts it.
 
 `refId` (any record, or empty for a general note), `date`, `text`, `photoIds`, `photoTags` (see 4.13), `tags` (optional array of tag keys, new in 0.22).
 
-Tag keys are one of the built-in keys (`observation`, `breeding`, `growing`, `harvest`, `shop`, `swap`, `problem`, `idea`), an automatic key written by the app (`sys-sown`, `sys-cuttings`, `sys-moved`, `sys-pottedup`, `sys-sent`), or the id of a `logtag` record. Unknown keys are ignored.
+A note about a hydro place can carry `hydro` (new in 0.31): `{ kind, ec, ph, temp, litres, kg, issue }`, where `kind` is `change`, `topup`, `reading`, `check`, `harvest` or `problem`. EC is in mS/cm, temperature in degrees C, `kg` is a harvest weight and `issue` is a fixed key. The automatic tag `sys-hydro` marks these entries.
+
+Tag keys are one of the built-in keys (`observation`, `breeding`, `growing`, `harvest`, `shop`, `swap`, `problem`, `idea`), an automatic key written by the app (`sys-hydro`, `sys-fungi`, `sys-sown`, `sys-cuttings`, `sys-moved`, `sys-pottedup`, `sys-sent`), or the id of a `logtag` record. Unknown keys are ignored.
 
 ### `vgroup`: a group you added in Manage groups
 
@@ -220,7 +222,7 @@ Tag keys are one of the built-in keys (`observation`, `breeding`, `growing`, `ha
 ### `place`: growing spot or animal housing
 
 `name`, `kind` (`plant`/`animal`), `method`, `details`, `photoIds`, `photoTags`,
-`mainPhotoId`, `frame`.
+`mainPhotoId`, `frame`, and optionally `hydro` (new in 0.31): `{ type, since, sites, litres, changeDays }` where `since` is the day (YYYY-MM-DD) hydro was switched on, from which the reservoir-change count starts; and `type` is `nft`, `dwc`, `kratky`, `ebb`, `dutch`, `drip`, `tower`, `wick`, `media` or `reservoir`, `sites` is the number of plant sites, `litres` the reservoir size and `changeDays` how often the reservoir is changed. Marks the place as a hydro system.
 
 Plant methods: `In ground`, `Garden bed`, `Raised bed`, `Container or pot`,
 `Grow bag`, `Mound or hill`, `Greenhouse or polytunnel`, `Hydroponic`, `Other`.
@@ -603,3 +605,15 @@ See the README and CHANGELOG for what's coming next.
 - `sync.shareKeys` (boolean) and `sync.keysOnAt` (number): share smart-feature keys between devices, inside the encrypted sync copy only.
 - Input records: optional `prodForm` (`'dry'` for pellets and granules), a coverage rate and `petWarn` (boolean).
 - Hatch and birth calendar: no new data. It reads pairings (`eggsSet`, `date`, `dueDate`, `status`) and hatch or birth records (`clutch.crossId`).
+
+
+### Importing an LT-Planner file (0.31)
+
+Import accepts the "plan for the app" file made by LT-Planner (`format: "lt-planner-for-app"`). Its `beds` and `systems` become Places (a system becomes a hydro place with `hydro`); planned sowings and reminders are not imported yet. The friendly import format also accepts `places[].hydro` with the same fields as `place.hydro`. Beds already linked to a Place (`place` set) are skipped, and a name that already exists is left alone. At most 2000 beds and 2000 systems are read.
+
+
+### Fungi (0.32)
+
+Record type `fungus`: `id`, `name`, `form` (`agar`, `liquid`, `slant`, `grain`, `sawdust`, `block`, `bag`, `log`, `other`), `species` (free text) or `speciesKey` (a built-in culinary species id), `parentId` (the `fungus` it was made from), `generation` (0 to 99), `stage` (`inoculated`, `colonising`, `ready`, `fruiting`, `harvested`, `stored`, `contaminated`, `finished`), `stageSince` and `startDate` (YYYY-MM-DD), `substrate` (text), `dryKg` and `wetKg` (kg), `checkDays` (1 to 365), `notes`, `finished` (boolean).
+
+Log entries about a fungus are notes (`refId` = the fungus) with the tag `sys-fungi` and `note.fungi` = `{ kind, ... }`: `stage` `{ stage }`; `flush` `{ flush, kg }`; `contam` `{ looks, found, cause, result }` (fixed codes: looks `green-mould`, `cobweb`, `other-mould`, `wet-spot`, `blotch`, `flies`, `mites`, `stalled`, `unsure`; cause `substrate`, `spawn`, `air`, `tools`, `hands`, `water`, `hot`, `wet`, `pests`, `unknown`; result `discarded`, `watching`, `treated`, `fruited`); `env` `{ temp, rh, co2 }`. The backup gains `readable/fungi.csv`.

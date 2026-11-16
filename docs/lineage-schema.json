@@ -903,6 +903,140 @@
             },
             "photoTags": {
               "$ref": "#/$defs/photoTags"
+            },
+            "hydro": {
+              "type": "object",
+              "description": "Hydro log numbers (0.31).",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "change",
+                    "topup",
+                    "reading",
+                    "check",
+                    "harvest",
+                    "problem"
+                  ]
+                },
+                "ec": {
+                  "type": "number"
+                },
+                "ph": {
+                  "type": "number"
+                },
+                "temp": {
+                  "type": "number"
+                },
+                "litres": {
+                  "type": "number"
+                },
+                "kg": {
+                  "type": "number"
+                },
+                "issue": {
+                  "type": "string"
+                }
+              }
+            },
+            "fungi": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "stage",
+                    "flush",
+                    "contam",
+                    "env"
+                  ]
+                },
+                "stage": {
+                  "enum": [
+                    "inoculated",
+                    "colonising",
+                    "ready",
+                    "fruiting",
+                    "harvested",
+                    "stored",
+                    "contaminated",
+                    "finished"
+                  ]
+                },
+                "flush": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 99
+                },
+                "kg": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "looks": {
+                  "enum": [
+                    "green-mould",
+                    "cobweb",
+                    "other-mould",
+                    "wet-spot",
+                    "blotch",
+                    "flies",
+                    "mites",
+                    "stalled",
+                    "unsure"
+                  ]
+                },
+                "found": {
+                  "enum": [
+                    "inoculated",
+                    "colonising",
+                    "ready",
+                    "fruiting",
+                    "harvested",
+                    "stored",
+                    "contaminated",
+                    "finished"
+                  ]
+                },
+                "cause": {
+                  "enum": [
+                    "substrate",
+                    "spawn",
+                    "air",
+                    "tools",
+                    "hands",
+                    "water",
+                    "hot",
+                    "wet",
+                    "pests",
+                    "unknown"
+                  ]
+                },
+                "result": {
+                  "enum": [
+                    "discarded",
+                    "watching",
+                    "treated",
+                    "fruited"
+                  ]
+                },
+                "temp": {
+                  "type": "number",
+                  "minimum": -20,
+                  "maximum": 80
+                },
+                "rh": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                "co2": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100000
+                }
+              },
+              "required": [
+                "kind"
+              ]
             }
           },
           "required": [
@@ -977,6 +1111,45 @@
             },
             "frame": {
               "$ref": "#/$defs/frame"
+            },
+            "hydro": {
+              "type": "object",
+              "description": "Marks this place as a hydro system (0.31).",
+              "properties": {
+                "type": {
+                  "enum": [
+                    "nft",
+                    "dwc",
+                    "kratky",
+                    "ebb",
+                    "dutch",
+                    "drip",
+                    "tower",
+                    "wick",
+                    "media",
+                    "reservoir"
+                  ]
+                },
+                "since": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "sites": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 5000
+                },
+                "litres": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "changeDays": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 365
+                }
+              }
             }
           },
           "required": [
@@ -1399,13 +1572,31 @@
               "type": "string"
             },
             "dose": {
-              "type": ["object", "null"],
+              "type": [
+                "object",
+                "null"
+              ],
               "properties": {
-                "amt": { "type": "number" },
-                "max": { "type": "number" },
-                "unit": { "type": "string" },
-                "per": { "type": "number" },
-                "perUnit": { "enum": ["L", "m2", "plant", "kg"] }
+                "amt": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "per": {
+                  "type": "number"
+                },
+                "perUnit": {
+                  "enum": [
+                    "L",
+                    "m2",
+                    "plant",
+                    "kg"
+                  ]
+                }
               }
             },
             "whp": {
@@ -1600,6 +1791,87 @@
             "date",
             "productId",
             "targets"
+          ]
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "fungus"
+            },
+            "name": {
+              "type": "string"
+            },
+            "form": {
+              "enum": [
+                "agar",
+                "liquid",
+                "slant",
+                "grain",
+                "sawdust",
+                "block",
+                "bag",
+                "log",
+                "other"
+              ]
+            },
+            "species": {
+              "type": "string"
+            },
+            "speciesKey": {
+              "type": "string"
+            },
+            "parentId": {
+              "$ref": "#/$defs/ref"
+            },
+            "generation": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99
+            },
+            "stage": {
+              "enum": [
+                "inoculated",
+                "colonising",
+                "ready",
+                "fruiting",
+                "harvested",
+                "stored",
+                "contaminated",
+                "finished"
+              ]
+            },
+            "stageSince": {
+              "$ref": "#/$defs/date"
+            },
+            "startDate": {
+              "$ref": "#/$defs/date"
+            },
+            "substrate": {
+              "type": "string"
+            },
+            "dryKg": {
+              "type": "number",
+              "minimum": 0
+            },
+            "wetKg": {
+              "type": "number",
+              "minimum": 0
+            },
+            "checkDays": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            },
+            "notes": {
+              "type": "string"
+            },
+            "finished": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "name"
           ]
         }
       ]

@@ -229,6 +229,7 @@ h1,h2,h3,.t,.s,.chip,.cap-item b,.cap-item small,.seg a{overflow-wrap:anywhere}
 .log .d{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:.84rem;color:var(--muted)}
 .tagpick{border:0;padding:0;margin:12px 0}.tagpick legend{font-weight:700;margin-bottom:6px}.tag-grid{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.tagopt{cursor:pointer;gap:6px;display:inline-flex;align-items:center}.tagopt input{accent-color:var(--leaf)}
 .log-tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0}.tag-chip{font-size:.78rem;text-decoration:none}
+.hy-btns .btn,.hy-btns .btn.sm{min-height:44px}.fu-back{display:inline-block;padding:12px 0;min-height:44px;box-sizing:border-box}.hy-sparks{display:flex;flex-wrap:wrap;gap:14px;margin:8px 0}.hy-spark small{display:block;color:var(--muted,#6b6b6b)}.hy-spark svg{max-width:100%;height:auto}
 .logfilt{margin:10px 0}.logfilt summary{cursor:pointer;font-weight:700;padding:8px 0}.log-tagbar{margin:8px 0}.log-count{margin:6px 0 14px}
 .log-acts{display:inline-flex;gap:12px;margin-left:auto}
 .log-acts .linkish{font-size:.88rem;padding:6px 4px;min-height:32px}
@@ -741,7 +742,7 @@ function suggestedLanguage() {
   return dev !== 'en' && LT_LANGS.some(l => l[0] === dev) && (S.settings.lang || 'en') !== dev ? dev : null;
 }
 'use strict';
-const VERSION = '0.30.2';
+const VERSION = '0.32.0';
 // Growth phase: the "Made with Lineage Tracker" credit on shared pictures, captions, PDFs and pages is always on.
 // The old switch (settings.shareCredit) is hidden; flip this to read it again.
 const CREDIT_LOCKED_ON = true;
@@ -803,9 +804,9 @@ function fmtDate(s) {
   const d = new Date(+m[1], +m[2] - 1, +(m[3] || 1));
   return d.toLocaleDateString(LOC(), m[3] ? { day: 'numeric', month: 'short', year: 'numeric' } : { month: 'short', year: 'numeric' });
 }
-const byName = (a, b) => (a.name || '').localeCompare(b.name || '', LOC(), { sensitivity: 'base' });
+const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), LOC(), { sensitivity: 'base' });
 const byCode = (a, b) => (a.code || '').localeCompare(b.code || '', LOC(), { numeric: true, sensitivity: 'base' });
-const byDateDesc = (a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0);
+const byDateDesc = (a, b) => String(b.date || '').localeCompare(String(a.date || '')) || (b.createdAt || 0) - (a.createdAt || 0);
 function groupBy(arr, fn) { const o = {}; for (const x of arr) (o[fn(x)] ||= []).push(x); return o; }
 
 function toast(msg) {
@@ -1024,6 +1025,7 @@ function title(r) {
     case 'strain': case 'project': case 'place': case 'site': return r.name || 'Unnamed';
     case 'reading': return `Gauge reading ${fmtDate(r.date)}`;
     case 'tray': return `Tray ${r.code}`;
+    case 'fungus': return r.name || 'Fungus';
     case 'stock': {
       if (r.label) return r.label;
       const s = get(r.strainId); if (s) return r.code ? `${s.name}-${r.code}` : r.form && r.form !== 'seed' && typeof FORMS !== 'undefined' && FORMS[r.form] ? `${s.name} ${FORMS[r.form].unit}` : s.name;
@@ -1041,7 +1043,7 @@ const shortName = r => (r ? (r.type === 'individual' ? (r.code || r.name) : titl
 const crossTitle = c => `${c.code ? c.code + ': ' : ''}${shortName(get(c.motherId))} × ${shortName(get(c.fatherId))}`;
 function link(r) {
   if (!r) return '#/';
-  const base = { strain: '#/strain/', stock: '#/lot/', individual: '#/ind/', project: '#/project/', cross: '#/cross/', place: '#/place/', site: '#/site/', tray: '#/tray/' }[r.type];
+  const base = { strain: '#/strain/', stock: '#/lot/', individual: '#/ind/', project: '#/project/', cross: '#/cross/', place: '#/place/', site: '#/site/', tray: '#/tray/', fungus: '#/fungus/' }[r.type];
   if (r.type === 'reading') return '#/site/' + r.siteId;
   if (r.type === 'germ') return link(get(r.lotId));
   if (r.type === 'reminder') return '#/due';
@@ -1293,7 +1295,7 @@ function daysBetween(a, b) {
   const x = p(a), y = p(b);
   return x == null || y == null ? null : Math.round((y - x) / 864e5);
 }
-const byDateAsc = (a, b) => (a.date || '').localeCompare(b.date || '') || (a.createdAt || 0) - (b.createdAt || 0);
+const byDateAsc = (a, b) => String(a.date || '').localeCompare(String(b.date || '')) || (a.createdAt || 0) - (b.createdAt || 0);
 const entriesOf = (indId, rtId) => all('entry').filter(e => e.indId === indId && e.rtId === rtId && !e.parentEntryId).sort(byDateAsc);
 const childrenOf = (entryId, rtId) => all('entry').filter(e => e.parentEntryId === entryId && (!rtId || e.rtId === rtId)).sort(byDateAsc);
 const childTypesOf = (rt, p) => projectRecordTypes(p, true).filter(t => t.parentRt === rt.id);
@@ -1763,6 +1765,7 @@ function readableFiles(photoName) {
   if (all('yield').length) files.push(['readable/harvests-and-products.csv', [['Date', 'Product', 'Amount', 'Unit', 'Weight', 'Quality', 'From', 'Notes'], ...all('yield').sort(byDateAsc).map(y => [y.date, nm(y.productId), y.qty, get(y.productId)?.unit || '', y.weight, y.quality, (y.targets || []).map(nm).filter(Boolean).join('; '), y.notes])]]);
   if (all('input').length) files.push(['readable/inputs.csv', [['Input', 'Type', 'Brand', 'Active ingredient', 'Unit', 'Rate (from label)', 'Withholding (days)', 'Organic', 'On hand', 'Opened', 'Use by', 'Notes'], ...all('input').sort(byName).map(r => [r.name, INPUT_CATS[r.category]?.label, r.brand, r.active, r.unit, r.rate, Object.entries(r.whp || {}).map(([k, v]) => `${k} ${v}`).join('; '), r.organic ? 'yes' : '', r.qty, r.opened, r.expiry, r.notes])]]);
   if (all('apply').length) files.push(['readable/inputs-used.csv', [['Date', 'Input', 'Amount', 'Unit', 'How', 'Why', 'Applied to', 'Repeat every (days)', 'Notes'], ...all('apply').sort(byDateAsc).map(a => [a.date, nm(a.inputId), a.amount, a.unit, a.method, a.reason, (a.targets || []).map(nm).filter(Boolean).join('; '), a.repeatDays, a.notes])]]);
+  if (all('fungus').length) files.push(['readable/fungi.csv', [['Name', 'What', 'Species', 'Made from', 'Generation', 'Stage', 'Started', 'Substrate', 'Dry kg', 'Harvested kg', 'Efficiency % (estimate)', 'Notes'], ...fungusList().sort(byName).map(f => [f.name, fuLabel(FUNGI_FORMS, f.form), speciesName(f), nm(f.parentId), f.generation, fuLabel(FUNGI_STAGES, f.stage), f.startDate, f.substrate, f.dryKg, fuTotalKg(f.id) || '', fuBE(f) ?? '', f.notes])]]);
   files.push(['readable/places.csv', [['Place', 'For', 'Type', 'Details'], ...all('place').sort(byName).map(pl => [pl.name, pl.kind, pl.method, pl.details])]]);
   files.push(['readable/germination-tests.csv', [['Lot', 'Started', 'Seeds tested', 'Method', 'Germination %', 'First sprout day', 'Counts (day: sprouted)', 'Finished', 'Notes'], ...all('germ').sort(byDateAsc).map(g => { const r = germResult(g); return [nm(g.lotId), g.date, g.sown, g.method, r.pct, r.firstDay, r.counts.map(c => `${c.day}: ${c.n}`).join('; '), g.done ? 'Yes' : 'No', g.notes]; })]]);
   files.push(['readable/tagged.csv', [['Tag', 'Nickname', 'Variety or breed', 'Project', 'Generation', 'Sex', 'Sown or born', 'Status', 'Place', 'Mother', 'Father', 'From lot', 'Trait scores', 'Main photo', 'Clone of'], ...all('individual').sort(byCode).map(i => [i.code, i.name, nm(i.strainId), nm(i.projectId), i.generation, i.sex, i.startDate, i.status, nm(i.placeId), nm(i.motherId), nm(i.fatherId), nm(i.stockId), Object.entries(i.scores || {}).map(([k, v]) => `${k}: ${v}`).join('; '), i.mainPhotoId ? photoName(i.mainPhotoId) || '' : '', nm(i.cloneOf)])]]);
@@ -1971,18 +1974,21 @@ function placeSheet({ id, preset = {} } = {}) {
   const { el, form } = formSheet(id ? 'Edit place' : 'New place', `
     ${F.text('name', 'Name', pl.name, onlyA ? 'e.g. Coop A, North paddock, Brooder' : 'e.g. Raised bed 2, North paddock, Coop A')}
     <div class="two">${F.select('kind', 'For', pl.kind || 'plant', [['plant', 'Plants'], ['animal', 'Animals']])}${F.select('method', 'Type', pl.method || '', methodOpts(pl.kind))}</div>
+    ${hydroFieldsHTML(pl)}
     ${F.area('details', 'Details', pl.details, 'Size, soil or bedding, sun and shade, shelter, watering, anything that might affect results', 4)}
     ${photoField()}`, {
     onSave: async d => {
       if (!d.name) throw new Error('Give the place a name');
       const rec = id ? pl : { ...preset, id: uid(), type: 'place' };
       Object.assign(rec, d, { photoIds: ph.ids });
+      hydroFromForm(rec, d);
       { const tg = ph.tagMap(); if (Object.keys(tg).length) rec.photoTags = tg; else delete rec.photoTags; }
       await save(rec); afterSave(rec, isNew(id));
     },
     onDelete: id && (async () => { await removeRec(id); return '#/library?tab=places'; }),
   });
   ph = mountPhotos(el, pl.photoIds, { tags: pl.photoTags, kind: pl.kind || (keepsKind('animal') && !keepsKind('plant') ? 'animal' : keepsKind('plant') && !keepsKind('animal') ? 'plant' : 'both') });
+  hydroWireForm(form);
   form.elements.kind.addEventListener('change', () => {
     form.elements.method.innerHTML = methodOpts(form.elements.kind.value).map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${h(v)}">${h(t)}</option>`; }).join('');
   });
@@ -1992,8 +1998,9 @@ function pPlace(id) {
   const inds = all('individual').filter(i => i.placeId === id).sort(byCode);
   const notes = notesFor(id);
   return `${coverHTML(pl)}
-  <div class="hero"><h1>${h(pl.name)}</h1><p class="sub">${h([pl.method, pl.kind === 'animal' ? 'Animal housing' : 'Growing spot'].filter(Boolean).join(', '))}</p></div>
+  <div class="hero"><h1>${h(pl.name)}</h1><p class="sub">${h([pl.method, isHydro(pl) ? hydroSummary(pl) : '', pl.kind === 'animal' ? 'Animal housing' : 'Growing spot'].filter(Boolean).join(', '))}</p></div>
   ${pl.details ? `<p class="prose">${h(pl.details)}</p>` : ''}
+  ${hydroSectionHTML(pl)}
   <div class="actions"><button class="btn primary" data-act="note" data-ref="${id}">${ic('note')}${h(tl('Add note'))}</button><button class="btn" data-act="quickPhoto" data-ref="${id}">${ic('camera')}${h(tl('Photo'))}</button><button class="btn" data-act="moveHere" data-id="${id}">${ic('place')}${h(tl('Move something here'))}</button>${on('inputs') ? `<button class="btn" data-act="logInput" data-preset="${pre({ scope: { type: 'place', id: pl.id }, targets: [pl.id] })}">${ic('spark')}${h(tl('Log input'))}</button>` : ''}<button class="btn" data-act="editPlace" data-id="${id}">${h(tl('Edit'))}</button></div>
   ${sec(pl.kind === 'animal' ? 'Housed here' : 'Growing here', inds.length, inds.length ? `<ul class="list">${inds.map(indRow).join('')}</ul>` : `<p class="muted">${h(tl('Nothing assigned yet. Choose this place when you tag or edit a plant or animal.'))}</p>`)}
   ${inputsSectionHTML([pl.id, ...all('individual').filter(i => i.placeId === pl.id).map(i => i.id)], { scope: { scope: { type: 'place', id: pl.id }, targets: [pl.id] } })}
@@ -2161,6 +2168,8 @@ function dueItems() {
   animalDueItems(add);
   trayDueItems(add);
   inputDueItems(add);
+  hydroDueItems(add);
+  fungiDueItems(add);
   loanDueItems(add);
   items.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
   _dueCache = new Map(items.map(x => [x.key, x]));
@@ -3494,6 +3503,7 @@ function buildFriendly() {
   const W = [];
   for (const s of IMP.sources) {
     if (s.type === 'friendly') { for (const k of Object.keys(F)) if (Array.isArray(s.data[k])) F[k].push(...s.data[k]); continue; }
+    if (s.type === 'planner') { const r = plannerToFriendly(s.data); F.places.push(...r.places); W.push(...r.W); continue; }
     if (s.type !== 'csv' || s.rows.length < 2) continue;
     if (s.kind === 'records') { if (!s.project || !s.rtName) { W.push(`${s.name}: choose its project and record type below`); continue; } F.records.push(...recordsFromCSV(s, m => W.push(m))); continue; }
     const objs = rowsToObjects(s.rows, s.kind, m => W.push(m), s.name);
@@ -3548,7 +3558,7 @@ function planImport(F) {
     if (!pl.name) continue;
     if (byName('place', pl.name)) { cnt('Places', 'matched'); continue; }
     const kind = kindOfV(pl.for);
-    mk({ type: 'place', name: pl.name, kind, method: pickFrom(pl.type, PLACE_METHODS[kind], {}, '') || 'Other', details: pl.details || '', photoIds: [] }, 'Places');
+    mk({ type: 'place', name: String(pl.name), kind, method: pickFrom(pl.type, PLACE_METHODS[kind], {}, '') || 'Other', details: pl.details || '', photoIds: [], ...(pl.hydro ? { hydro: hydroClean(pl.hydro) } : {}) }, 'Places');
   }
   // Projects
   const ensureProject = name => { const ex = projectOf(name); if (ex) return ex; warn(`Added project "${name}" because it is mentioned but not listed`); return mk({ type: 'project', name, code: '', kind: 'plant', species: '', parentId: '', goal: '', strainIds: [], traits: [], recordTypes: [] }, 'Projects'); };
@@ -3741,6 +3751,7 @@ async function impAddSources(items) {
         if (confirm(`${name} is in Lineage Tracker's full format. Import it as a restore? (Newer records on this device are kept.)`)) { busy(true); try { toast(`Restored: ${await doImport(new File([JSON.stringify(data)], name), false)}`); render(); } catch (e) { alert(e.message); } finally { busy(false); } }
         continue;
       }
+      if (data && data.format === 'lt-planner-for-app') { IMP.sources.push({ name, type: 'planner', data }); continue; }
       IMP.sources.push({ name, type: 'friendly', data });
     } else {
       const rows = parseCSV(t); if (rows.length < 2) { alert(`${name}: no rows found`); continue; }
@@ -4191,6 +4202,7 @@ const FEATURES = {
   inputs: { l: 1, label: tlx('Inputs and treatments'), desc: tlx('Fertiliser, sprays, medicines and feed, logged with amounts and withholding periods.') },
   trays: { l: 1, kinds: ['plant'], label: tlx('Seed trays'), desc: tlx('Give each tray an ID, mark which cells came up, and pot up the survivors as plants.') },
   propagate: { l: 1, kinds: ['plant'], label: tlx('Cuttings and clones'), desc: tlx('Propagate a plant and keep its clones linked to it.') },
+  fungi: { l: 9, label: tlx('Fungi'), desc: tlx('Cultures, spawn and grow batches with stages, harvests and a contamination log. Off unless you turn it on.') },
   offers: { l: 9, label: tlx('Selling and swapping'), desc: tlx('List items with prices, postage and stock. Off unless you turn it on.') },
   ask: { l: 2, label: tlx('Ask about your records'), desc: tlx('Questions answered by Claude or ChatGPT.') },
   animalIds: { l: 2, kinds: ['animal'], label: tlx('Ring, microchip and registration numbers'), desc: tlx('Extra ID fields for animals.') },
@@ -5945,6 +5957,8 @@ function feedbackUrl(extra = {}) {
   return `${SITE()}/feedback.html?${q.toString()}`;
 }
 const WHATS_NEW = {
+  '0.32.0': ['Fungi, if you want it: turn on "Fungi" in Settings, under features. Then add cultures, spawn and grow batches (blocks, bags, logs), each linked to the one it was made from, with a generation number. Log stage changes, harvests (flushes), contamination from short pick-lists, and conditions. The batch page shows how much you have harvested, an efficiency estimate if you give the dry weight, and how many of the batches made from a culture were contaminated. The app never identifies a mushroom or says what is safe to eat.', 'Fixed: saving a note about a seed tray or a scoring session without changing anything no longer clears which record it is about.'],
+  '0.31.0': ['Hydro systems are now Places. When you add or edit a place, tick "This is a hydro system" and choose NFT, deep water culture, Kratky, ebb and flow, Dutch buckets, drip, tower, wick pots, media bed or reservoir only.','A hydro place has its own log: readings (EC, pH, water temperature), reservoir changes, top-ups, pump and air checks, harvest weights and problems. A small chart shows how your readings changed, and the entries also show in the Log.','Set how often the reservoir needs changing and it appears in your Due list.','Import a plan file from LT-Planner (Import, then pick the file) and its beds and hydro systems arrive as Places. The app only keeps your records and reminds you; it never says what is safe.'],
   '0.30.2': ['A new button at the top lets you show plants, animals or other things one at a time, or everything. It only appears when you keep more than one kind, and it never changes or hides your records.','If you keep an AI key with your website account, Settings can now get it from your own Google Drive or Dropbox (send it there from your account page first), or take its pasted locked code. Either way your website password opens it on this device; we never see the key.','More Spanish.'],
   '0.30.1': ['The welcome page now talks about what you keep: animals only, plants only, both, or only things you make.','The hatch and birth calendar only shows the egg tip (candling and turning) when there are eggs on the go.','More Spanish: the sharing styles in Settings and the messages on empty pages.'],
   '0.30.0': ['More of the app is now in Spanish: label size names, the seed-saving guide headings, list names, the guide chooser and several empty-page messages.','Small wording fixes in Spanish for lists, bins and the flowering reminder.'],
@@ -6179,6 +6193,7 @@ function pFarm() {
   ])}
   ${group(tl('Planning'), [
     on('plan') ? tile('cal', tl('Season plan'), (() => { const pl = planOf(planSeason()); return pl?.items?.length ? tl('{n} planned for {season}', { n: pl.items.length, season: planSeason() }) : tl('Plan {season}', { season: planSeason() }); })(), '#/plan', '') : '',
+    on('fungi') ? tile('library', tl('Fungi'), fungusList().length ? tl('{n} cultures, spawn and batches', { n: fungusList().length }) : tl('Cultures, spawn and grow batches'), '#/fungi', 'data-act="newFungus"', tl('Add')) : '',
     on('trays') ? tile('library', tl('Seed trays'), openTrays ? tl('{n} in progress', { n: openTrays }) : tl('None in progress'), '#/trays', 'data-act="newTray"', tl('Sow a tray')) : '',
     on('labels') ? tile('tag', tl('Labels'), keepsNow() === 'animals' ? tl('Print leg band, pen and cage labels with QR codes') : tl('Print stake and packet labels with QR codes'), '#/labels', '') : '',
     on('due') ? tile('clock', tl('Due list and reminders'), due ? tl('{n} due now', { n: due }) : tl('Nothing due right now'), '#/due', 'data-act="newReminder"', tl('Set a reminder')) : '',
@@ -8790,7 +8805,7 @@ const ACT_PLAN = {
    tag, date and photos.
    =================================================================== */
 const LOG_TAGS = [['observation', tlx('Observation')], ['breeding', tlx('Breeding')], ['growing', tlx('Growing and care')], ['harvest', tlx('Harvest')], ['shop', tlx('Seed shop')], ['swap', tlx('Swap')], ['problem', tlx('Problem')], ['idea', tlx('Idea or to do')]];
-const LOG_AUTO = [['sys-sown', tlx('Sown')], ['sys-cuttings', tlx('Cuttings')], ['sys-moved', tlx('Moved')], ['sys-pottedup', tlx('Potted up')], ['sys-sent', tlx('Sent packs')]];
+const LOG_AUTO = [['sys-sown', tlx('Sown')], ['sys-cuttings', tlx('Cuttings')], ['sys-moved', tlx('Moved')], ['sys-pottedup', tlx('Potted up')], ['sys-sent', tlx('Sent packs')], ['sys-hydro', tlx('Hydro')], ['sys-fungi', tlx('Fungi')]];
 const customTags = () => all('logtag').sort(byName);
 function tagList() {
   return [...LOG_TAGS.map(([key, label]) => ({ key, label: tl(label), kind: 'built' })), ...customTags().map(t => ({ key: t.id, label: t.name, kind: 'custom' })), ...LOG_AUTO.map(([key, label]) => ({ key, label: tl(label), kind: 'auto' }))];
@@ -10301,6 +10316,395 @@ async function loadBackupList() {
     finally { busy(false); }
   });
 }
+/* ===================================================================
+   v0.31: Hydro systems as Places.  A Place can be marked as a hydro
+   system (place.hydro = { type, sites, litres, changeDays, since }).  Its page
+   gets a hydro log (reservoir change, top-up, readings, checks, harvest
+   weight, problems) written as ordinary Log entries (note.hydro holds the
+   numbers), a small readings chart, and a reservoir-change reminder in
+   the Due list.  Guidance only: the app never says what is safe.
+   =================================================================== */
+const HYDRO_TYPES = [['nft', 'NFT channels'], ['dwc', 'Deep water culture (raft tub)'], ['kratky', 'Kratky jars'], ['ebb', 'Ebb and flow table'], ['dutch', 'Dutch buckets'], ['drip', 'Drip bench or pots'], ['tower', 'Vertical tower'], ['wick', 'Wick pots'], ['media', 'Media bed'], ['reservoir', 'Reservoir only']];
+const hydroTypeName = k => (HYDRO_TYPES.find(t => t[0] === k) || [])[1] || '';
+const isHydro = pl => !!(pl && pl.type === 'place' && pl.hydro && typeof pl.hydro === 'object');
+const hyNum = (v, lo, hi) => { const x = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : null; };
+/* a clean hydro block from anything (a form, a planner file, a hand-edited backup) */
+function hydroClean(d) {
+  d = d && typeof d === 'object' ? d : {};
+  const type = HYDRO_TYPES.some(t => t[0] === d.type) ? d.type : 'nft';
+  const out = { type };
+  if (typeof d.since === 'string' && /^(19[7-9]\d|20\d\d)-\d{2}-\d{2}$/.test(d.since)) out.since = d.since;   // the day hydro was switched on: the reservoir change counts from here
+  const sites = hyNum(d.sites, 0, 5000), litres = hyNum(d.litres, 0, 100000), days = hyNum(d.changeDays, 0, 365);
+  if (sites != null) out.sites = Math.round(sites);
+  if (litres != null) out.litres = Math.round(litres * 10) / 10;
+  if (days != null && days >= 1) out.changeDays = Math.round(days);
+  return out;
+}
+const hydroSummary = pl => { const y = pl.hydro || {}; return [hydroTypeName(y.type), y.sites ? tl('{n} plant sites', { n: y.sites }) : '', y.litres ? `${y.litres} L` : ''].filter(Boolean).join(', '); };
+/* the fields in the Place form */
+function hydroFieldsHTML(pl) {
+  const y = pl.hydro || {};
+  return `${F.check('isHydro', 'This is a hydro system', !!pl.hydro)}
+  <div id="hydroFields" ${pl.hydro ? '' : 'hidden'}>
+    ${F.select('hyType', 'System type', y.type || 'nft', HYDRO_TYPES)}
+    <div class="two">${F.text('hySites', 'Plant sites', y.sites ?? '', 'e.g. 24')}${F.text('hyLitres', 'Reservoir (litres)', y.litres ?? '', 'e.g. 60')}</div>
+    ${F.text('hyDays', 'Change the reservoir every (days, optional)', y.changeDays ?? '', 'e.g. 14')}
+    <p class="hint">${h(tl('Guidance only. The app keeps your readings and reminds you; it never tells you what is safe.'))}</p>
+  </div>`;
+}
+/* take the hydro fields out of the form data and onto the record */
+function hydroFromForm(rec, d) {
+  const on_ = !!d.isHydro;
+  if (on_) { const was = rec.hydro && rec.hydro.since; rec.hydro = hydroClean({ type: d.hyType, sites: d.hySites, litres: d.hyLitres, changeDays: d.hyDays, since: was || today() }); if (!rec.method || rec.method === '') rec.method = 'Hydroponic'; rec.kind = 'plant'; }   // hydro is for plants
+  else delete rec.hydro;
+  for (const k of ['isHydro', 'hyType', 'hySites', 'hyLitres', 'hyDays']) delete rec[k];
+}
+function hydroWireForm(form) {
+  const cb = form.elements.isHydro, box = form.querySelector('#hydroFields'); if (!cb || !box) return;
+  cb.addEventListener('change', () => { box.hidden = !cb.checked; if (cb.checked && form.elements.kind && form.elements.kind.value === 'animal') { form.elements.kind.value = 'plant'; form.elements.kind.dispatchEvent(new Event('change')); } if (cb.checked && form.elements.method && !form.elements.method.value) form.elements.method.value = 'Hydroponic'; });
+}
+/* ---- the log ---- */
+const HYDRO_KINDS = {
+  change: 'Reservoir change', topup: 'Top-up', reading: 'Reading', check: 'Check', harvest: 'Harvest weight', problem: 'Problem',
+};
+const HYDRO_CHECKS = [['ok', 'Pump and air all fine'], ['pump', 'Pump not running'], ['air', 'Air stone or air pump problem'], ['leak', 'Leak or drip found'], ['clog', 'Blocked pipe or emitter'], ['level', 'Water level low']];
+const HYDRO_PROBLEMS = [['algae', 'Algae'], ['slime', 'Slimy or brown roots'], ['leak', 'Leak'], ['pump', 'Pump failure'], ['pests', 'Pests'], ['deficiency', 'Leaves look off (colour, curl, spots)'], ['wilt', 'Wilting'], ['other', 'Something else']];
+const hydroNotes = id => notesFor(id).filter(n => n.hydro && typeof n.hydro === 'object');
+const hyLabel = (list, k) => (list.find(x => x[0] === k) || [])[1] || '';
+function hydroText(kind, y) {
+  const bits = [];
+  if (kind === 'change') bits.push(tl('Changed the reservoir.')); if (kind === 'change' && y.litres) bits.push(`${y.litres} L.`);
+  if (kind === 'topup') bits.push(tl('Topped up.')); if (kind === 'topup' && y.litres) bits.push(`${y.litres} L.`);
+  if (kind === 'reading') { const r = []; if (y.ec != null) r.push(`EC ${y.ec} mS/cm`); if (y.ph != null) r.push(`pH ${y.ph}`); if (y.temp != null) r.push(`${tl('water')} ${y.temp} C`); bits.push(r.join(', ') + '.'); }
+  if (kind === 'check') bits.push(tl(hyLabel(HYDRO_CHECKS, y.issue)) + '.');
+  if (kind === 'harvest') bits.push(tl('Harvested.') + (y.kg != null ? ` ${y.kg} kg.` : ''));
+  if (kind === 'problem') bits.push(tl(hyLabel(HYDRO_PROBLEMS, y.issue)) + '.');
+  return bits.join(' ');
+}
+function hydroLogSheet(placeId, kind) {
+  const pl = get(placeId); if (!pl || !Object.prototype.hasOwnProperty.call(HYDRO_KINDS, kind)) return;
+  const f = {
+    change: () => `${F.text('litres', 'New water (litres, optional)', pl.hydro?.litres ?? '', 'e.g. 60')}`,
+    topup: () => `${F.text('litres', 'Water added (litres, optional)', '', 'e.g. 5')}`,
+    reading: () => `<div class="two">${F.text('ec', 'EC (mS/cm)', '', 'e.g. 1.6')}${F.text('ph', 'pH', '', 'e.g. 5.9')}</div>${F.text('temp', 'Water temperature (C)', '', 'e.g. 21')}`,
+    check: () => F.select('issue', 'What did you find?', 'ok', HYDRO_CHECKS),
+    harvest: () => F.text('kg', 'Weight (kg)', '', 'e.g. 1.2'),
+    problem: () => F.select('issue', 'What is it?', 'algae', HYDRO_PROBLEMS),
+  }[kind]();
+  formSheet(`${tl(HYDRO_KINDS[kind])}: ${pl.name}`, `${F.date('date', 'Date', today())}${f}${F.area('note', 'Note (optional)', '', 'Anything you want to remember', 2)}`, {
+    saveLabel: 'Save',
+    onSave: async d => {
+      const y = {};
+      if (['change', 'topup'].includes(kind)) { const v = hyNum(d.litres, 0, 100000); if (v != null) y.litres = Math.round(v * 10) / 10; }
+      if (kind === 'reading') {
+        const ec = hyNum(d.ec, 0, 20), ph = hyNum(d.ph, 0, 14), temp = hyNum(d.temp, -10, 80);
+        if (ec == null && ph == null && temp == null) throw new Error('Enter at least one reading');
+        if (ec != null) y.ec = Math.round(ec * 100) / 100; if (ph != null) y.ph = Math.round(ph * 10) / 10; if (temp != null) y.temp = Math.round(temp * 10) / 10;
+      }
+      if (kind === 'check') y.issue = HYDRO_CHECKS.some(x => x[0] === d.issue) ? d.issue : 'ok';
+      if (kind === 'problem') y.issue = HYDRO_PROBLEMS.some(x => x[0] === d.issue) ? d.issue : 'other';
+      if (kind === 'harvest') { const v = hyNum(d.kg, 0, 100000); if (v == null) throw new Error('Enter the weight'); y.kg = Math.round(v * 100) / 100; }
+      y.kind = kind;
+      const tags = ['sys-hydro']; if (kind === 'harvest') tags.push('harvest'); else if (kind === 'problem' || (kind === 'check' && y.issue !== 'ok')) tags.push('problem'); else tags.push('growing');
+      const text = [hydroText(kind, y), (d.note || '').trim()].filter(Boolean).join(' ');
+      await save({ id: uid(), type: 'note', refId: pl.id, date: d.date || today(), text, tags, hydro: y, photoIds: [] });
+      closeSheet(); toast('Saved'); render();
+    },
+  });
+}
+/* readings chart: EC and pH over time, as two small lines */
+function hydroSparkHTML(notes) {
+  const rows = notes.filter(n => n.hydro.kind === 'reading').sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).slice(-30);
+  if (rows.length < 2) return '';
+  const line = (key, color, label) => {
+    const pts = rows.map((n, i) => [i, n.hydro[key]]).filter(p => p[1] != null); if (pts.length < 2) return '';
+    const lo = Math.min(...pts.map(p => p[1])), hi = Math.max(...pts.map(p => p[1])), span = hi - lo || 1, W = 220, H = 44;
+    const d = pts.map(([i, v], k) => `${k ? 'L' : 'M'}${(i / Math.max(1, rows.length - 1) * W).toFixed(1)},${(H - 4 - ((v - lo) / span) * (H - 8)).toFixed(1)}`).join('');
+    return `<div class="hy-spark"><small>${h(label)} ${h(String(pts[pts.length - 1][1]))}</small><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${h(label)}"><path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+  };
+  return `<div class="hy-sparks">${line('ec', '#b8723a', 'EC')}${line('ph', '#2f7fb5', 'pH')}${line('temp', '#4f8a4f', tl('Water C'))}</div>`;
+}
+function hydroLastDate(pl, kind) { const l = hydroNotes(pl.id).filter(n => n.hydro.kind === kind).sort(byDateDesc)[0]; return l ? l.date : ''; }
+const hyLocalDay = ms => { const t = Number(ms); if (!Number.isFinite(t) || t < 0 || t > 4e12) return ''; const d = new Date(t); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+function hydroChangeDue(pl) {
+  const y = hydroClean(pl.hydro), days = y.changeDays; if (!(days > 0)) return null;
+  const last = hydroLastDate(pl, 'change') || y.since || hyLocalDay(pl.createdAt) || today();
+  return { last, due: addDays(last, days), days };
+}
+function hydroSectionHTML(pl) {
+  if (!isHydro(pl)) return '';
+  const notes = hydroNotes(pl.id), due = hydroChangeDue(pl);
+  const btn = (k, i) => `<button class="btn sm" data-act="hydroLog" data-id="${h(pl.id)}" data-kind="${k}">${ic(i)}${h(tl(HYDRO_KINDS[k]))}</button>`;
+  const recent = notes.slice().sort(byDateDesc).slice(0, 6).map(n => `<li class="row"><span><b>${h(fmtDate(n.date))}</b> ${h(n.text)}</span></li>`).join('');
+  const bits = [due ? `<p class="hint" style="margin-top:10px">${h(due.due < today() ? tl('The reservoir change was due on {date}.', { date: fmtDate(due.due) }) : tl('Next reservoir change: {date} (every {days} days).', { date: fmtDate(due.due), days: due.days }))}</p>` : ''];
+  return sec('Hydro log', notes.length, `<div class="actions tight hy-btns" style="margin-top:0">${btn('reading', 'note')}${btn('change', 'spark')}${btn('topup', 'spark')}${btn('check', 'check')}${btn('harvest', 'note')}${btn('problem', 'note')}</div>
+    ${bits.join('')}${hydroSparkHTML(notes)}${recent ? `<ul class="list">${recent}</ul>` : `<p class="muted">${h(tl('No hydro entries yet. Log a reading or a reservoir change.'))}</p>`}
+    <p class="hint">${h(tl('Entries also appear in the Log. Typical EC and pH depend on the crop and your nutrient label, so check those rather than relying on a general number.'))}</p>`);
+}
+/* reservoir changes in the Due list */
+function hydroDueItems(add) {
+  if (!on('places')) return;
+  for (const pl of all('place')) {
+    if (!isHydro(pl)) continue;
+    const d = hydroChangeDue(pl); if (!d) continue;
+    add({ key: 'hy:' + pl.id, date: d.due, icon: 'spark', title: tl('Change the reservoir: {name}', { name: pl.name }), sub: tl('Every {days} days. Last {date}.', { days: d.days, date: fmtDate(d.last) }), go: { nav: '#/place/' + pl.id } });
+  }
+}
+/* ---- a file from LT-Planner (the "plan for the app") becomes Places ---- */
+function plannerToFriendly(data) {
+  const W = [], places = [];
+  const sizeText = (w, h_) => (Number.isFinite(w) && Number.isFinite(h_) && w > 0 && h_ > 0 && w < 1e5 && h_ < 1e5 ? `${Math.round(w * 100) / 100} x ${Math.round(h_ * 100) / 100} m` : '');
+  const CAP = 2000, beds = Array.isArray(data.beds) ? data.beds : [], systems = Array.isArray(data.systems) ? data.systems : [], seen = new Set();
+  if (beds.length > CAP || systems.length > CAP) W.push(`Only the first ${CAP} beds and ${CAP} hydro systems of the plan file are used.`);
+  for (const b of beds.slice(0, CAP)) {
+    if (!b || !b.name) continue;
+    seen.add(String(b.name).trim().toLowerCase());
+    if (b.place) continue;   // already a Place in the app: the importer leaves existing places alone
+    places.push({ name: String(b.name).slice(0, 80), for: 'plant', type: b.kind === 'raised' ? 'Raised bed' : 'Garden bed', details: sizeText(+b.w, +b.h) ? `Planned in LT-Planner: ${sizeText(+b.w, +b.h)}.` : '' });
+  }
+  for (const s of systems.slice(0, CAP)) {
+    if (!s || !s.name) continue;
+    let nm = String(s.name).slice(0, 80); if (seen.has(nm.trim().toLowerCase())) nm = `${nm.slice(0, 70)} (hydro)`;   // a bed and a system with the same name stay two Places
+    seen.add(nm.trim().toLowerCase());
+    const bits = [`Planned in LT-Planner${sizeText(+s.w, +s.h) ? ': ' + sizeText(+s.w, +s.h) : ''}.`];
+    if (s.crop) bits.push(`${String(s.crop).slice(0, 40)}${s.sow ? ', sown ' + String(s.sow).slice(0, 10) : ''}.`);
+    places.push({ name: nm, for: 'plant', type: 'Hydroponic', details: bits.join(' '), hydro: hydroClean({ type: s.type, sites: s.sites, litres: s.litres, changeDays: s.changeDays, since: today() }) });
+  }
+  if (Array.isArray(data.sowings) && data.sowings.length) W.push(`The plan file has ${data.sowings.length} planned sowing${data.sowings.length === 1 ? '' : 's'}. Sowings are not imported yet; only beds and hydro systems are.`);
+  if (Array.isArray(data.reminders) && data.reminders.length) W.push('The plan file has reminders. Reminders are not imported yet.');
+  return { places, W };
+}
+Object.assign(ACT_GROUPS, { hydroLog: el => hydroLogSheet(el.dataset.id, el.dataset.kind) });
+/* ===================================================================
+   v0.32: Fungi. Cultures, spawn and grow batches (blocks, bags, logs) as their own records,
+   linked to the one they were made from, with stages, flushes, a contamination log and
+   environment notes. Switched on in Settings (feature "Fungi"). Guidance only: the app never
+   identifies a mushroom, never says what is safe to eat, and never gives doses or brands.
+   Record: { type:'fungus', name, form, species, speciesKey, parentId, generation, stage,
+   stageSince, startDate, substrate, dryKg, wetKg, checkDays, notes, finished }.
+   Entries are ordinary Log notes with note.fungi = { kind, ... } and the tag sys-fungi.
+   =================================================================== */
+const FUNGI_FORMS = [
+  ['agar', tlx('Agar plate')], ['liquid', tlx('Liquid culture')], ['slant', tlx('Slant or tube')], ['grain', tlx('Grain spawn')], ['sawdust', tlx('Sawdust spawn')],
+  ['block', tlx('Block')], ['bag', tlx('Grow bag')], ['log', tlx('Log')], ['other', tlx('Something else')],
+];
+const FUNGI_STAGES = [
+  ['inoculated', tlx('Inoculated')], ['colonising', tlx('Colonising')], ['ready', tlx('Fully colonised')], ['fruiting', tlx('Fruiting')],
+  ['harvested', tlx('Harvested')], ['stored', tlx('Stored')], ['contaminated', tlx('Contaminated')], ['finished', tlx('Finished')],
+];
+/* Culinary species only. Fruiting temperature ranges (C) are typical figures from a published grower's species table, for guidance. A member can type any other species. */
+const FUNGI_SPECIES = [
+  ['pearl-oyster', 'Pearl oyster', [15, 22]], ['pink-oyster', 'Pink oyster', [18, 30]], ['blue-oyster', 'Blue oyster', [10, 18]],
+  ['king-oyster', 'King oyster', [10, 18]], ['lions-mane', 'Lion\'s mane', [18, 22]], ['shiitake', 'Shiitake', [12, 21]],
+  ['yellow-oyster', 'Yellow oyster'], ['phoenix-oyster', 'Phoenix oyster'], ['enoki', 'Enoki'], ['chestnut', 'Chestnut'],
+  ['button', 'Button or portobello'], ['maitake', 'Maitake'], ['nameko', 'Nameko'], ['wood-ear', 'Wood ear'],
+];
+const FUNGI_LOOKS = [
+  ['green-mould', tlx('Fast white fluff turning blue-green')], ['cobweb', tlx('Grey wispy tufts, musty smell')], ['other-mould', tlx('Other mould (black, orange, yellow or grey threads)')],
+  ['wet-spot', tlx('Slimy, sour-smelling patch')], ['blotch', tlx('Brown slimy spots on caps')], ['flies', tlx('Flies or larvae')], ['mites', tlx('Mites')],
+  ['stalled', tlx('No growth, or stalled')], ['unsure', tlx('Other, or not sure')],
+];
+const FUNGI_CAUSES = [
+  ['substrate', tlx('Substrate not sterile or pasteurised enough')], ['spawn', tlx('Spawn or culture was already contaminated')], ['air', tlx('Dirty air when inoculating')],
+  ['tools', tlx('Tools or surfaces')], ['hands', tlx('Hands, clothing or hair')], ['water', tlx('Humidifier or misting water')], ['hot', tlx('Too hot (bag core overheating)')],
+  ['wet', tlx('Too wet, or too little fresh air')], ['pests', tlx('Pests got in')], ['unknown', tlx('Don\'t know')],
+];
+const FUNGI_RESULTS = [['discarded', tlx('Discarded')], ['watching', tlx('Kept to watch')], ['treated', tlx('Treated')], ['fruited', tlx('Still fruited')]];
+const FUNGI_KINDS = { stage: tlx('Stage change'), flush: tlx('Harvest (flush)'), contam: tlx('Contamination'), env: tlx('Conditions') };
+const fuLabel = (list, k) => (list.find(x => x[0] === k) || [])[1] || '';
+const fuIn = (list, k) => list.some(x => x[0] === k);
+const fuDay = v => (typeof v === 'string' && /^(19[7-9]\d|20\d\d)-\d{2}-\d{2}$/.test(v) ? v : '');
+const isFungus = r => !!(r && r.type === 'fungus');
+const fungusList = () => all('fungus').map(x => fungusClean({ ...x }));   // cleaned copies, so odd imported values cannot break a page
+const fungiNotes = id => notesFor(id).filter(n => n.fungi && typeof n.fungi === 'object');
+const fuName = r => String((r && r.name) || '').trim() || tl('Unnamed');
+
+/* make odd or hostile values safe (imports, old backups, hand-edited files) */
+function fungusClean(r) {
+  const num = (v, lo, hi) => hyNum(v, lo, hi);
+  r.form = fuIn(FUNGI_FORMS, r.form) ? r.form : 'other';
+  r.stage = fuIn(FUNGI_STAGES, r.stage) ? r.stage : 'inoculated';
+  r.name = String(r.name == null ? '' : r.name).slice(0, 80);
+  r.species = String(r.species == null ? '' : r.species).slice(0, 60);
+  r.speciesKey = FUNGI_SPECIES.some(s => s[0] === r.speciesKey) ? r.speciesKey : '';
+  r.substrate = String(r.substrate == null ? '' : r.substrate).slice(0, 120);
+  r.notes = String(r.notes == null ? '' : r.notes).slice(0, 2000);
+  r.startDate = fuDay(r.startDate); r.stageSince = fuDay(r.stageSince);
+  const g = num(r.generation, 0, 99); if (g != null) r.generation = Math.round(g); else delete r.generation;
+  for (const k of ['dryKg', 'wetKg']) { const v = num(r[k], 0, 100000); if (v != null && v > 0) r[k] = Math.round(v * 100) / 100; else delete r[k]; }
+  const c = num(r.checkDays, 1, 365); if (c != null) r.checkDays = Math.round(c); else delete r.checkDays;
+  r.parentId = typeof r.parentId === 'string' ? r.parentId : '';
+  r.finished = !!r.finished;
+  return r;
+}
+const speciesName = r => (r.speciesKey ? fuLabel(FUNGI_SPECIES, r.speciesKey) : '') || r.species || '';
+/* the chain of sources a record came from, nearest first (guards against loops) */
+function fungusAncestors(r) {
+  const out = [], seen = new Set([r.id]);
+  let p = get(r.parentId);
+  while (p && isFungus(p) && !seen.has(p.id) && out.length < 200) { out.push(p); seen.add(p.id); p = get(p.parentId); }
+  return out;
+}
+const fungusChildren = id => fungusList().filter(x => x.parentId === id);
+const fungusGen = r => (Number.isFinite(+r.generation) ? +r.generation : null);
+const stageDays = r => { const d = fuDay(r.stageSince) || fuDay(r.startDate); return d ? Math.max(0, daysBetween(d, today())) : null; };
+const fuTotalKg = id => Math.round(fungiNotes(id).filter(n => n.fungi.kind === 'flush').reduce((a, n) => a + (Number.isFinite(+n.fungi.kg) && +n.fungi.kg > 0 ? +n.fungi.kg : 0), 0) * 100) / 100;
+const fuFlushes = id => fungiNotes(id).filter(n => n.fungi.kind === 'flush').length;
+/* biological efficiency = fresh weight harvested / dry substrate weight. An estimate, shown only when the dry weight is known. */
+const fuBE = r => { const kg = fuTotalKg(r.id); return r.dryKg > 0 && kg > 0 ? Math.round(kg / r.dryKg * 1000) / 10 : null; };
+const fuSpeciesOptions = () => [['', 'Not set'], ...FUNGI_SPECIES.map(s => [s[0], s[1]]), ['other', 'Other (type it below)']];
+
+/* ---- add or edit ---- */
+function fungusSheet(id, preset) {
+  const base = { name: '', form: 'agar', species: '', speciesKey: '', parentId: '', stage: 'inoculated', startDate: today(), substrate: '', notes: '' };
+  const r = id ? get(id) : { ...base, ...(preset || {}) }; if (id && !isFungus(r)) return;
+  const bad = new Set(id ? [id, ...fungusList().filter(x => fungusAncestors(x).some(a => a.id === id)).map(x => x.id)] : []);
+  const parents = fungusList().filter(x => !bad.has(x.id)).sort((a, b) => fuName(a).localeCompare(fuName(b))).map(x => [x.id, `${fuName(x)} (${tl(fuLabel(FUNGI_FORMS, x.form))})`]);
+  const spVal = r.speciesKey || (r.species ? 'other' : '');
+  const { el } = formSheet(id ? tl('Edit') + ': ' + fuName(r) : tl('Add a culture, spawn or batch'), `
+    ${F.text('name', 'Name or label', r.name, 'e.g. Pink oyster agar 2')}
+    <div class="two">${F.select('form', 'What is it?', r.form, FUNGI_FORMS.map(x => [x[0], tl(x[1])]))}${F.select('spKey', 'Species', spVal, fuSpeciesOptions().map(x => [x[0], tl(x[1])]))}</div>
+    <div id="fuOther" ${spVal === 'other' ? '' : 'hidden'}>${F.text('species', 'Species, in your words', r.speciesKey ? '' : r.species, 'e.g. golden oyster')}</div>
+    ${F.select('parentId', 'Made from', r.parentId || '', [['', tl('Nothing, or not recorded')], ...parents])}
+    <div class="two">${F.text('generation', 'Generation (optional)', r.generation ?? '', 'blank = one more than the source')}${F.date('startDate', 'Started', r.startDate || '')}</div>
+    ${F.text('substrate', 'Substrate or medium (your recipe)', r.substrate, 'e.g. hardwood sawdust and bran')}
+    <div class="two">${F.text('dryKg', 'Dry substrate (kg, optional)', r.dryKg ?? '', 'for efficiency')}${F.text('wetKg', 'Wet weight at start (kg, optional)', r.wetKg ?? '', '')}</div>
+    ${F.text('checkDays', 'Remind me to check every (days, optional)', r.checkDays ?? '', 'e.g. 7')}
+    ${F.area('notes', 'Notes', r.notes, 'Anything you want to remember', 2)}
+    <p class="hint">${h(tl('The app keeps your records and reminds you. It never identifies a mushroom or says what is safe to eat.'))}</p>`, {
+    onSave: async d => {
+      if (!String(d.name || '').trim()) throw new Error('Give it a name or label');
+      const rec = id ? r : { id: uid(), type: 'fungus', stageSince: d.startDate || today() };
+      const key = d.spKey === 'other' ? '' : d.spKey;
+      Object.assign(rec, { name: String(d.name).trim(), form: d.form, speciesKey: key, species: d.spKey === 'other' ? String(d.species || '').trim() : '', parentId: d.parentId || '', startDate: d.startDate || '', substrate: d.substrate, dryKg: d.dryKg, wetKg: d.wetKg, checkDays: d.checkDays, notes: d.notes });
+      if (!id) rec.stage = 'inoculated';
+      const par = get(rec.parentId);
+      if (d.generation !== '' && d.generation != null) rec.generation = d.generation;
+      else if (par && isFungus(par) && fungusGen(par) != null) rec.generation = fungusGen(par) + 1;
+      else if (!id) delete rec.generation;
+      if (par && isFungus(par) && !rec.speciesKey && !rec.species) { rec.speciesKey = par.speciesKey || ''; rec.species = par.species || ''; }
+      fungusClean(rec);
+      await save(rec); closeSheet(); toast('Saved'); location.hash = '#/fungus/' + rec.id; render();
+    },
+    onDelete: id && (async () => { await removeRec(id); return '#/fungi'; }),
+  });
+  const sel = el.querySelector('select[name=spKey]'), box = el.querySelector('#fuOther');
+  sel?.addEventListener('change', () => { box.hidden = sel.value !== 'other'; });
+}
+
+/* ---- the log sheets ---- */
+function fungusLogSheet(fid, kind) {
+  const r = get(fid); if (!isFungus(r) || !Object.prototype.hasOwnProperty.call(FUNGI_KINDS, kind)) return;
+  const gone = () => { if (!isFungus(get(fid))) { closeSheet(); toast('That record has been removed'); render(); return true; } return false; };
+  const stOpts = FUNGI_STAGES.map(x => [x[0], tl(x[1])]);
+  const f = {
+    stage: () => F.select('stage', 'Now it is', r.stage, stOpts),
+    flush: () => `<div class="two">${F.text('flush', 'Flush number', String(fuFlushes(fid) + 1), '')}${F.text('kg', 'Fresh weight (kg)', '', 'e.g. 0.45')}</div>`,
+    contam: () => `${F.select('looks', 'What does it look like?', 'unsure', FUNGI_LOOKS.map(x => [x[0], tl(x[1])]))}
+      ${F.select('found', 'Found at stage', r.stage, stOpts)}
+      ${F.select('cause', 'Most likely cause', 'unknown', FUNGI_CAUSES.map(x => [x[0], tl(x[1])]))}
+      ${F.select('result', 'What did you do?', 'discarded', FUNGI_RESULTS.map(x => [x[0], tl(x[1])]))}
+      <p class="hint">${h(tl('"Looks like" is only a guide. Hints: patches all through the batch point to the substrate; spots here and there point to air, surfaces or tools; growth spreading out from the grain points to the spawn. If you are unsure, bin it.'))}</p>`,
+    env: () => `<div class="two">${F.text('temp', 'Air temperature (C)', '', 'e.g. 20')}${F.text('rh', 'Humidity (%)', '', 'e.g. 85')}</div>${F.text('co2', 'CO2 (ppm, optional)', '', 'e.g. 800')}`,
+  }[kind]();
+  formSheet(`${tl(FUNGI_KINDS[kind])}: ${fuName(r)}`, `${F.date('date', 'Date', today())}${f}${F.area('note', 'Note (optional, private)', '', 'Anything you want to remember', 2)}`, {
+    saveLabel: 'Save',
+    onSave: async d => {
+      if (gone()) return;
+      const y = { kind }, date = fuDay(d.date) || today(), rec = get(fid);
+      if (kind === 'stage') { y.stage = fuIn(FUNGI_STAGES, d.stage) ? d.stage : rec.stage; }
+      if (kind === 'flush') {
+        const kg = hyNum(d.kg, 0, 100000), fl = hyNum(d.flush, 1, 99);
+        if (kg == null) throw new Error('Enter the weight'); y.kg = Math.round(kg * 100) / 100; y.flush = fl == null ? fuFlushes(fid) + 1 : Math.round(fl);
+      }
+      if (kind === 'contam') {
+        y.looks = fuIn(FUNGI_LOOKS, d.looks) ? d.looks : 'unsure'; y.found = fuIn(FUNGI_STAGES, d.found) ? d.found : rec.stage;
+        y.cause = fuIn(FUNGI_CAUSES, d.cause) ? d.cause : 'unknown'; y.result = fuIn(FUNGI_RESULTS, d.result) ? d.result : 'discarded';
+      }
+      if (kind === 'env') {
+        const t = hyNum(d.temp, -20, 80), rh = hyNum(d.rh, 0, 100), co2 = hyNum(d.co2, 0, 100000);
+        if (t == null && rh == null && co2 == null) throw new Error('Enter at least one reading');
+        if (t != null) y.temp = Math.round(t * 10) / 10; if (rh != null) y.rh = Math.round(rh); if (co2 != null) y.co2 = Math.round(co2);
+      }
+      const text = [fungusText(y), (d.note || '').trim()].filter(Boolean).join(' ');
+      const tags = ['sys-fungi', kind === 'contam' ? 'problem' : kind === 'flush' ? 'harvest' : 'growing'];
+      await save({ id: uid(), type: 'note', refId: fid, date, text, tags, fungi: y, photoIds: [] });
+      const upd = get(fid);
+      if (kind === 'stage' && y.stage !== upd.stage) { upd.stage = y.stage; upd.stageSince = date; await save(upd); }
+      if (kind === 'stage') { const f2 = get(fid); if (f2 && f2.finished !== (f2.stage === 'finished')) { f2.finished = f2.stage === 'finished'; await save(f2); } }
+      if (kind === 'flush' && !['harvested', 'contaminated', 'finished'].includes(upd.stage)) { upd.stage = 'harvested'; upd.stageSince = date; await save(upd); }
+      if (kind === 'contam' && y.result === 'discarded' && upd.stage !== 'contaminated') { upd.stage = 'contaminated'; upd.stageSince = date; await save(upd); }
+      closeSheet(); toast('Saved'); render();
+    },
+  });
+}
+function fungusText(y) {
+  if (y.kind === 'stage') return `${tl('Now')}: ${tl(fuLabel(FUNGI_STAGES, y.stage))}.`;
+  if (y.kind === 'flush') return `${tl('Flush')} ${y.flush}: ${y.kg} kg.`;
+  if (y.kind === 'contam') return `${tl('Contamination, looks like')}: ${tl(fuLabel(FUNGI_LOOKS, y.looks))}. ${tl('Found at')}: ${tl(fuLabel(FUNGI_STAGES, y.found))}. ${tl('Likely cause')}: ${tl(fuLabel(FUNGI_CAUSES, y.cause))}. ${tl(fuLabel(FUNGI_RESULTS, y.result))}.`;
+  if (y.kind === 'env') return [y.temp != null ? `${y.temp} C` : '', y.rh != null ? `${y.rh}% ${tl('humidity')}` : '', y.co2 != null ? `CO2 ${y.co2} ppm` : ''].filter(Boolean).join(', ') + '.';
+  return '';
+}
+
+/* ---- pages ---- */
+function fungusRow(r) {
+  const d = stageDays(r), sp = speciesName(r), g = fungusGen(r);
+  const sub = [tl(fuLabel(FUNGI_FORMS, r.form)), sp, g != null ? tl('generation {n}', { n: g }) : ''].filter(Boolean).map(h).join(', ');
+  return `<li><a class="row" href="#/fungus/${h(r.id)}"><span class="thumb">${ic('library')}</span><span class="main"><b>${h(fuName(r))}</b><span class="s">${sub}</span></span><span class="chip${r.stage === 'contaminated' ? ' bad' : ''}">${h(tl(fuLabel(FUNGI_STAGES, r.stage)))}${d != null && !r.finished ? ` · ${h(tl('{n} d', { n: d }))}` : ''}</span></a></li>`;
+}
+function fungiRateRows(list) {
+  const by = new Map();
+  for (const r of list) { const k = speciesName(r) || tl('Species not set'); const o = by.get(k) || { n: 0, bad: 0 }; o.n++; if (r.stage === 'contaminated') o.bad++; by.set(k, o); }
+  return [...by.entries()].filter(([, o]) => o.n >= 2).sort((a, b) => b[1].n - a[1].n).slice(0, 12)
+    .map(([k, o]) => `<li class="row"><span><b>${h(k)}</b> ${h(tl('{bad} of {n} contaminated', { bad: o.bad, n: o.n }))} (${Math.round(o.bad / o.n * 100)}%)</span></li>`).join('');
+}
+function pFungi() {
+  if (!on('fungi')) return `<h1>${h(tl('Fungi'))}</h1><p class="muted">${h(tl('Fungi is switched off. Turn it on in Settings, under features.'))}</p><div class="actions"><a class="btn" href="#/settings">${h(tl('Open Settings'))}</a></div>`;
+  const list = fungusList().sort((a, b) => (b.startDate || '').localeCompare(a.startDate || ''));
+  const live = list.filter(r => !r.finished && r.stage !== 'contaminated'), rest = list.filter(r => !live.includes(r));
+  const rates = fungiRateRows(list);
+  return `<div class="page-head"><h1>${h(tl('Fungi'))}</h1><button class="btn tagc" data-act="newFungus">${ic('plus')}${h(tl('Add'))}</button></div>
+  <p class="muted">${h(tl('Cultures, spawn and grow batches, each linked to the one it was made from. Log stages, harvests, contamination and conditions. The app never identifies a mushroom or says what is safe to eat.'))}</p>
+  ${live.length ? sec('Active', live.length, `<ul class="list">${live.map(fungusRow).join('')}</ul>`) : list.length ? '' : emptyBox('Nothing here yet.', 'newFungus', 'Add a culture, spawn or batch')}
+  ${rest.length ? sec('Finished or contaminated', rest.length, `<ul class="list">${rest.map(fungusRow).join('')}</ul>`) : ''}
+  ${rates ? sec('Contamination by species', null, `<ul class="list">${rates}</ul><p class="hint">${h(tl('Only species with two or more records are shown. Numbers are only as good as your records.'))}</p>`) : ''}`;
+}
+function pFungus(id) {
+  const raw = get(id); if (!isFungus(raw)) return notFound();
+  const r = fungusClean({ ...raw });
+  const par = get(r.parentId), anc = fungusAncestors(r), kids = fungusChildren(id), notes = fungiNotes(id);
+  const sp = speciesName(r), spRec = FUNGI_SPECIES.find(s => s[0] === r.speciesKey), g = fungusGen(r), d = stageDays(r), be = fuBE(r), kg = fuTotalKg(id);
+  const btn = (k, i) => `<button class="btn sm" data-act="fungusLog" data-id="${h(id)}" data-kind="${k}">${ic(i)}${h(tl(FUNGI_KINDS[k]))}</button>`;
+  const sub = [tl(fuLabel(FUNGI_FORMS, r.form)), sp, g != null ? tl('generation {n}', { n: g }) : '', r.startDate ? tl('started {date}', { date: fmtDate(r.startDate) }) : ''].filter(Boolean).map(h).join(', ');
+  const bad = kids.filter(k => k.stage === 'contaminated').length;
+  const recent = notes.slice().sort(byDateDesc).slice(0, 8).map(n => `<li class="row"><span><b>${h(fmtDate(n.date))}</b> ${h(n.text)}</span></li>`).join('');
+  return `<a class="fu-back" href="#/fungi">${h(tl('Fungi'))}</a>
+  <div class="hero"><h1>${h(fuName(r))}</h1><p class="sub">${sub}</p>
+    <p><span class="chip${r.stage === 'contaminated' ? ' bad' : ''}">${h(tl(fuLabel(FUNGI_STAGES, r.stage)))}${d != null && !r.finished ? ` · ${h(tl('{n} days', { n: d }))}` : ''}</span></p></div>
+  <div class="actions tight hy-btns">${btn('stage', 'check')}${btn('flush', 'note')}${btn('contam', 'note')}${btn('env', 'spark')}<button class="btn sm" data-act="note" data-ref="${h(id)}">${ic('note')}${h(tl('Add note'))}</button><button class="btn sm" data-act="quickPhoto" data-ref="${h(id)}">${ic('camera')}${h(tl('Photo'))}</button><button class="btn sm" data-act="newFungus" data-preset="${pre({ parentId: id })}">${ic('plus')}${h(tl('Make one from this'))}</button><button class="btn sm" data-act="editFungus" data-id="${h(id)}">${h(tl('Edit'))}</button></div>
+  ${spRec && spRec[2] ? `<p class="hint">${h(tl('Typical fruiting temperature for this species: {lo} to {hi} C Check your own supplier\'s notes.', { lo: spRec[2][0], hi: spRec[2][1] }))}</p>` : ''}
+  ${anc.length ? sec('Where it came from', anc.length, `<ul class="list">${anc.map(a => `<li><a class="row" href="#/fungus/${h(a.id)}"><span class="main"><b>${h(fuName(a))}</b><span class="s">${h(tl(fuLabel(FUNGI_FORMS, a.form)))}${fungusGen(a) != null ? ', ' + h(tl('generation {n}', { n: fungusGen(a) })) : ''}</span></span></a></li>`).join('')}</ul>`) : ''}
+  ${kg > 0 ? `<div class="wx-cards"><div><span class="k">${h(tl('Harvested'))}</span><b>${h(String(kg))} kg</b><span class="s">${h(fuFlushes(id) === 1 ? tl('1 flush') : tl('{n} flushes', { n: fuFlushes(id) }))}</span></div>${be != null ? `<div><span class="k">${h(tl('Efficiency (estimate)'))}</span><b>${h(String(be))}%</b><span class="s">${h(tl('fresh weight / dry substrate'))}</span></div>` : ''}</div>` : ''}
+  ${r.substrate || r.dryKg || r.wetKg ? `<p>${[r.substrate && h(r.substrate), r.dryKg && h(tl('{n} kg dry', { n: r.dryKg })), r.wetKg && h(tl('{n} kg wet', { n: r.wetKg }))].filter(Boolean).join(', ')}</p>` : ''}
+  ${r.notes ? `<p>${h(r.notes)}</p>` : ''}
+  ${kids.length ? sec('Made from this', kids.length, `${bad ? `<p class="hint">${h(tl('{bad} of {n} contaminated.', { bad, n: kids.length }))}</p>` : ''}<ul class="list">${kids.map(fungusRow).join('')}</ul>`) : ''}
+  ${sec('Log', notes.length, recent ? `<ul class="list">${recent}</ul>` : `<p class="muted">${h(tl('No entries yet.'))}</p>`)}`;
+}
+/* checks in the Due list */
+function fungiDueItems(add) {
+  if (!on('fungi')) return;
+  for (const r of fungusList()) {
+    if (r.finished || ['contaminated', 'finished', 'stored'].includes(r.stage) || !(r.checkDays > 0)) continue;
+    const last = fuDay((fungiNotes(r.id).sort(byDateDesc)[0] || {}).date) || fuDay(r.stageSince) || fuDay(r.startDate); if (!last) continue;
+    const due = addDays(last, Math.round(r.checkDays)); if (!due || due === 'Invalid Date') continue;
+    add({ key: 'fu:' + r.id, date: due, icon: 'spark', title: tl('Check {name}', { name: fuName(r) }), sub: tl('Every {days} days. Last {date}.', { days: r.checkDays, date: fmtDate(last) }), go: { nav: '#/fungus/' + r.id } });
+  }
+}
+Object.assign(ACT_GROUPS, {
+  newFungus: el => { let p = null; try { p = el && el.dataset && el.dataset.preset ? JSON.parse(el.dataset.preset) : null; } catch { p = null; } fungusSheet(null, p && typeof p === 'object' ? { parentId: typeof p.parentId === 'string' ? p.parentId : '' } : null); },
+  editFungus: el => fungusSheet(el.dataset.id),
+  fungusLog: el => fungusLogSheet(el.dataset.id, el.dataset.kind),
+});
 /* v0.25: translation framework, screens and actions (language picker, page frame words) */
 function languageSettingsHTML() {
   const real = LT_LANGS, cur = S.settings.lang && S.settings.lang !== 'auto' ? S.settings.lang : 'en', sug = suggestedLanguage();
@@ -10741,14 +11145,14 @@ const F = {
   month: (k, label, v) => `<label class="fld"><span>${tl(label)}</span><input type="month" name="${k}" value="${h((v || '').slice(0, 7))}" placeholder="${h(tl('YYYY-MM'))}"></label>`,
   select: (k, label, v, opts) => `<label class="fld"><span>${tl(label)}</span><select name="${k}">${opts.map(o => { const [val, txt] = Array.isArray(o) ? o : [o, o]; return `<option value="${h(val)}" ${val === (v ?? '') ? 'selected' : ''}>${h(tl(txt))}</option>`; }).join('')}</select></label>`,
   check: (k, label, v) => `<label class="chk"><input type="checkbox" name="${k}" ${v ? 'checked' : ''}><span>${tl(label)}</span></label>`,
-  ref: (k, label, v, groups, none = 'Unknown or none') => `<label class="fld"><span>${tl(label)}</span><select name="${k}"><option value="">${h(tl(none))}</option>${groups.filter(g => g.items.length).map(g => `<optgroup label="${h(tl(g.label))}">${g.items.map(([id, t]) => `<option value="${id}" ${id === v ? 'selected' : ''}>${h(t)}</option>`).join('')}</optgroup>`).join('')}</select></label>`,
+  ref: (k, label, v, groups, none = 'Unknown or none') => `<label class="fld"><span>${tl(label)}</span><select name="${k}"><option value="">${h(tl(none))}</option>${groups.filter(g => g.items.length).map(g => `<optgroup label="${h(tl(g.label))}">${g.items.map(([id, t]) => `<option value="${h(id)}" ${id === v ? 'selected' : ''}>${h(t)}</option>`).join('')}</optgroup>`).join('')}${v && !groups.some(g => g.items.some(x => x[0] === v)) && get(v) ? `<option value="${h(v)}" selected>${h(title(get(v)))}</option>` : ''}</select></label>`,
 };
 const indItems = (exclude) => all('individual').filter(r => r.id !== exclude).sort(byCode).map(r => [r.id, r.code + (r.name ? ` (${r.name})` : '')]);
 const strainItems = () => all('strain').sort(byName).map(r => [r.id, r.name]);
 const projectItems = (exclude) => all('project').filter(r => r.id !== exclude).sort(byName).map(r => [r.id, (get(r.parentId) ? get(r.parentId).name + ': ' : '') + r.name]);
 const lotItems = () => all('stock').sort((a, b) => title(a).localeCompare(title(b))).map(r => [r.id, title(r) + (r.batch ? ` (${r.batch})` : '')]);
 const parentGroups = exclude => [{ label: 'Tagged plants and animals', items: indItems(exclude) }, { label: 'Varieties and breeds', items: strainItems() }];
-const anyGroups = () => [{ label: 'Tagged plants and animals', items: indItems() }, { label: 'Varieties and breeds', items: strainItems() }, { label: 'Projects', items: projectItems() }, { label: 'Lots', items: lotItems() }, { label: 'Crosses', items: all('cross').sort(byDateDesc).map(c => [c.id, crossTitle(c) + (c.date ? `, ${fmtDate(c.date)}` : '')]) }];
+const anyGroups = () => [{ label: 'Tagged plants and animals', items: indItems() }, { label: 'Varieties and breeds', items: strainItems() }, { label: 'Projects', items: projectItems() }, { label: 'Lots', items: lotItems() }, { label: 'Crosses', items: all('cross').sort(byDateDesc).map(c => [c.id, crossTitle(c) + (c.date ? `, ${fmtDate(c.date)}` : '')]) }, { label: 'Places', items: placeItems() }, { label: 'Fungi', items: typeof fungusList === 'function' && on('fungi') ? fungusList().sort((a, b) => fuName(a).localeCompare(fuName(b))).map(r => [r.id, fuName(r)]) : [] }];
 
 function formData(form) {
   const o = {};
@@ -11101,6 +11505,7 @@ function noteSheet({ id, refId } = {}) {
     ${F.ref('refId', 'About', n.refId, anyGroups(), 'General note, not linked')}
     ${F.date('date', 'Date', n.date)}
     ${F.area('text', 'Note', n.text, 'What did you notice? Flowering, fruit set, weights, behaviour, health, flavour...', 5)}
+    ${n.hydro ? `<p class="hint">${h(tl('The numbers from this hydro entry (used for the chart) stay as first saved. To change them, delete it and add a new one.'))}</p>` : ''}
     ${tagPickHTML(n.tags || [])}
     ${photoField()}
     ${id ? `<div class="actions tight"><button type="button" class="btn" data-sharenote>${h(tl('Share this entry'))}</button></div>` : ''}`, {
@@ -11134,6 +11539,7 @@ function captureSheet() {
     ${on('outputs') ? item('logOutput', 'library', onlyA ? tl('Record eggs, milk or other products') : onlyP ? tl('Record a harvest') : tl('Record a harvest or product'), onlyA ? tl('From one animal or a whole pen') : tl('From a plant, bed or tray')) : ''}
     ${on('crosses') && (A || levelN() >= 3) ? item('newCross', 'cross', onlyA ? tl('Record a pairing') : tl('Record a cross or pairing'), onlyA ? tl('Mating or insemination') : tl('Pollination, mating or insemination')) : ''}
     ${A && on('crosses') ? item('newClutch', 'tag', tl('Record a hatch or birth'), tl('Eggs set and hatched, or a litter born')) : ''}
+    ${on('fungi') ? item('newFungus', 'library', tl('Add a fungi culture or batch'), tl('Culture, spawn, block or bag')) : ''}
     ${on('due') ? item('newReminder', 'clock', tl('Set a reminder'), tl('Shows in the due list on the day')) : ''}
     ${all('site').some(s => s.manual) ? item('newReading', 'cloud', tl('Gauge reading'), tl('Rain and temperature from your own instruments')) : ''}
     <h3 class="cap-h">${h(tl('View and share'))}</h3>
@@ -11574,8 +11980,8 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- Router ---------- */
-const PAGES = { '': pHome, library: pLibrary, strain: pStrain, lot: pLot, tagged: pTagged, ind: pInd, projects: pProjects, project: pProject, bplan: pBplan, cross: pCross, log: pLog, tags: pTags, groups: pGroups, crosses: pCrosses, ask: pAsk, settings: pSettings, bin: pBin, place: pPlace, due: pDue, tree: pTree, goal: pGoal, weather: pWeather, site: pSite, import: pImport, check: pCheck, plan: pPlan, labels: pLabels, planner: pPlanner, session: pSession, offers: pOffers, tray: pTray, trays: pTrays, input: pInput, farm: pFarm, products: pProducts, product: pProduct, genetics: pGenetics, lists: pLists, list: pList, received: pReceived, trial: pTrial, conflicts: pConflicts, hatch: pHatch };
-const TAB_OF = { tags: '', groups: 'library', crosses: 'projects', '': 'home', library: 'library', strain: 'library', lot: 'library', place: 'library', tagged: 'tagged', ind: 'tagged', projects: 'projects', project: 'projects', bplan: 'projects', cross: 'projects', tree: 'projects', due: 'home', goal: 'projects', weather: 'home', site: 'home', import: 'home', check: 'home', plan: 'plan', labels: 'library', planner: 'projects', session: 'projects', offers: 'home', tray: 'tagged', trays: 'tagged', input: 'library', farm: '', products: 'library', product: 'library', genetics: 'projects', lists: '', list: '', received: '', trial: '', conflicts: '', hatch: 'projects' };
+const PAGES = { '': pHome, library: pLibrary, strain: pStrain, lot: pLot, tagged: pTagged, ind: pInd, projects: pProjects, project: pProject, bplan: pBplan, cross: pCross, log: pLog, tags: pTags, groups: pGroups, crosses: pCrosses, ask: pAsk, settings: pSettings, bin: pBin, place: pPlace, due: pDue, tree: pTree, goal: pGoal, weather: pWeather, site: pSite, import: pImport, check: pCheck, plan: pPlan, labels: pLabels, planner: pPlanner, session: pSession, offers: pOffers, tray: pTray, trays: pTrays, fungi: pFungi, fungus: pFungus, input: pInput, farm: pFarm, products: pProducts, product: pProduct, genetics: pGenetics, lists: pLists, list: pList, received: pReceived, trial: pTrial, conflicts: pConflicts, hatch: pHatch };
+const TAB_OF = { tags: '', groups: 'library', crosses: 'projects', '': 'home', library: 'library', strain: 'library', lot: 'library', place: 'library', tagged: 'tagged', ind: 'tagged', projects: 'projects', project: 'projects', bplan: 'projects', cross: 'projects', tree: 'projects', due: 'home', goal: 'projects', weather: 'home', site: 'home', import: 'home', check: 'home', plan: 'plan', labels: 'library', planner: 'projects', session: 'projects', offers: 'home', tray: 'tagged', trays: 'tagged', fungi: 'library', fungus: 'library', input: 'library', farm: '', products: 'library', product: 'library', genetics: 'projects', lists: '', list: '', received: '', trial: '', conflicts: '', hatch: 'projects' };
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
   const [path, qs] = raw.split('?');
@@ -11602,7 +12008,7 @@ function render() {
   const tab3 = $('#tab3'); if (tab3) { tab3.innerHTML = ic('tag') + h(word('taggedTab')); tab3.hidden = keepsNow() === 'none'; }
   const tab = root === 'due' && t4[0] === 'due' ? 'due' : TAB_OF[root];
   $$('.tabs a').forEach(a => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  $('#backBtn').hidden = !parts[1] && !['log', 'tags', 'groups', 'crosses', 'ask', 'settings', 'bin', 'due', 'weather', 'import', 'check', 'labels', 'planner', 'offers', 'trays', 'farm', 'products', 'lists', 'conflicts'].includes(root) && !(root === 'plan' && !on('projects'));
+  $('#backBtn').hidden = !parts[1] && !['log', 'tags', 'groups', 'crosses', 'ask', 'settings', 'bin', 'due', 'weather', 'import', 'check', 'labels', 'planner', 'offers', 'trays', 'fungi', 'farm', 'products', 'lists', 'conflicts'].includes(root) && !(root === 'plan' && !on('projects'));
   document.body.classList.toggle('tree-page', root === 'tree');
   document.body.classList.toggle('plan-page', root === 'bplan');
   if (root !== 'bplan') $('#planBar')?.remove();
