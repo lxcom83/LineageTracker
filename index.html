@@ -327,6 +327,14 @@ input[type="search"]{-webkit-appearance:none;appearance:none}
 .radio{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--card);cursor:pointer}
 .radio input{width:20px;height:20px;min-height:0;margin-top:2px;flex:none;accent-color:var(--leaf)}
 .radio small{display:block;color:var(--muted)}
+.choice{display:flex;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--card);margin:4px 0 8px}
+.choice label{flex:1;display:flex;position:relative}
+.choice input{position:absolute;opacity:0;pointer-events:none}
+.choice span{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;min-height:44px;padding:6px 8px;font-weight:600;cursor:pointer;border-left:1px solid var(--line)}
+.choice label:first-child span{border-left:0}
+.choice input:checked+span{background:var(--leaf);color:#fff}
+.choice input:focus-visible+span{outline:3px solid var(--leaf);outline-offset:-3px}
+.choice-t{margin:12px 0 0;font-weight:600}
 .manual{border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin:0 0 14px;background:var(--card)}
 .manual ol{margin:6px 0 10px;padding-left:20px}
 .manual textarea{margin:10px 0}
@@ -742,7 +750,7 @@ function suggestedLanguage() {
   return dev !== 'en' && LT_LANGS.some(l => l[0] === dev) && (S.settings.lang || 'en') !== dev ? dev : null;
 }
 'use strict';
-const VERSION = '0.32.0';
+const VERSION = '0.33.0';
 // Growth phase: the "Made with Lineage Tracker" credit on shared pictures, captions, PDFs and pages is always on.
 // The old switch (settings.shareCredit) is hidden; flip this to read it again.
 const CREDIT_LOCKED_ON = true;
@@ -2139,7 +2147,7 @@ function dueItems() {
     if (open && on('germ')) add({ key: 'gf:' + open.id, date: addDays(open.date, 14), icon: 'library', title: tl('Finish germination test: {name}', { name: title(l) }), sub: tl('Started {date} with {n} seeds.', { date: fmtDate(open.date), n: open.sown }), go: { act: 'editGerm', id: open.id } });
     if (last && on('germ')) { const r = germResult(last); if (r.pct != null && r.pct < germThreshold()) add({ key: 'rg:' + l.id, date: last.date, icon: 'library', title: tl('Regrow or replace: {name}', { name: title(l) }), sub: tl('Last germination test {pct}%, below your {limit}% threshold.', { pct: r.pct, limit: germThreshold() }), go: { nav: '#/lot/' + l.id } }); }
     const stale = !last || daysBetween(last.date, t) > retest;
-    const past = l.bestBefore && l.bestBefore.slice(0, 7) < t.slice(0, 7);
+    const past = l.bestBefore && String(l.bestBefore).slice(0, 7) < t.slice(0, 7);
     if (!open && stale && (past || l.status === 'archive' || last)) toTest.push(l);
     if (l.qty != null && l.qty !== '' && l.minQty != null && l.minQty !== '' && +l.qty < +l.minQty) low.push(l);
   }
@@ -2791,6 +2799,7 @@ async function pullSharedKeys(remote) {
 async function setKeySharing(on) {
   if (on && !(S.sync?.encrypt && SYNC.key)) { toast(tl('Protect synced data with a passphrase first. Keys are never shared without one.')); return false; }
   S.sync.shareKeys = !!on;
+  if (on) { S.settings.keySource = 'storage'; await saveSettings(); }
   if (on) { S.sync.keysOnAt = Date.now(); if (!S.settings.keysAt && (S.settings.apiKey || S.settings.geminiKey)) { S.settings.keysAt = Date.now(); await saveSettings(); } }
   else { S.sync.keysOffAt = Date.now(); S.sync.reseal = true; }
   await saveSync(); SYNC.keysWaiting = false;
@@ -4365,7 +4374,7 @@ function similarity(a, b) {
 }
 function lotSummary(l) {
   const g = lastGerm(l.id), gr = g ? germResult(g) : null;
-  const past = l.bestBefore && l.bestBefore.slice(0, 7) < today().slice(0, 7);
+  const past = l.bestBefore && String(l.bestBefore).slice(0, 7) < today().slice(0, 7);
   return [qtyText(l) || 'amount not recorded', l.year ? `from ${l.year}` : '', gr?.pct != null ? `${gr.pct}% germination` : '', past ? 'past best-before' : '', l.status === 'used' ? 'used up' : ''].filter(Boolean).join(', ');
 }
 function checkResultsHTML(q) {
@@ -4422,7 +4431,7 @@ function planChecks(plan) {
     for (const l of lots) {
       const g = lastGerm(l.id), gr = g ? germResult(g) : null;
       if (gr?.pct != null && gr.pct < germThreshold()) out.push({ level: 'high', text: `${s.name}: last germination test ${gr.pct}%. Sow thickly or use fresher seed.` });
-      else if (l.bestBefore && l.bestBefore.slice(0, 7) < today().slice(0, 7) && !g) out.push({ level: 'low', text: `${s.name}: packet is past its best-before. A quick germination test will tell you if it's still good.` });
+      else if (l.bestBefore && String(l.bestBefore).slice(0, 7) < today().slice(0, 7) && !g) out.push({ level: 'low', text: `${s.name}: packet is past its best-before. A quick germination test will tell you if it's still good.` });
     }
     if (it.saveSeed && isHybrid(s)) out.push({ level: 'high', text: `${s.name} is an F1 hybrid, so seed saved from it won't grow true to type.` });
   }
@@ -5206,6 +5215,7 @@ async function useAccountKey(code, password) {
   if (r.provider === 'gemini') { S.settings.ai = 'gemini'; S.settings.geminiKey = r.key; S.settings.geminiModel = r.model || DEFAULT_GEMINI; }
   else { S.settings.ai = 'api'; S.settings.apiKey = r.key; S.settings.model = r.model || DEFAULT_MODEL; }
   S.settings.keysAt = Date.now(); if (S.sync?.shareKeys) scheduleSync(2000);
+  S.settings.keySource = 'account';
   await saveSettings(); return r;
 }
 /* ===================================================================
@@ -5957,6 +5967,7 @@ function feedbackUrl(extra = {}) {
   return `${SITE()}/feedback.html?${q.toString()}`;
 }
 const WHATS_NEW = {
+  '0.33.0': ['Settings: Smart features is now one simple section. Pick Off, your Claude or ChatGPT app, or Automatic, then choose where your key is kept: this device, your Dropbox or Drive, or your website account.', 'Packets scanned without AI can now be read later: open a packet and tap Review with AI, or use the notice in Library. Nothing is changed until you tick it and press Add.', 'Traits of interest: flag a trait you like on any plant or animal, kept separate from the log.'],
   '0.32.0': ['Fungi, if you want it: turn on "Fungi" in Settings, under features. Then add cultures, spawn and grow batches (blocks, bags, logs), each linked to the one it was made from, with a generation number. Log stage changes, harvests (flushes), contamination from short pick-lists, and conditions. The batch page shows how much you have harvested, an efficiency estimate if you give the dry weight, and how many of the batches made from a culture were contaminated. The app never identifies a mushroom or says what is safe to eat.', 'Fixed: saving a note about a seed tray or a scoring session without changing anything no longer clears which record it is about.'],
   '0.31.0': ['Hydro systems are now Places. When you add or edit a place, tick "This is a hydro system" and choose NFT, deep water culture, Kratky, ebb and flow, Dutch buckets, drip, tower, wick pots, media bed or reservoir only.','A hydro place has its own log: readings (EC, pH, water temperature), reservoir changes, top-ups, pump and air checks, harvest weights and problems. A small chart shows how your readings changed, and the entries also show in the Log.','Set how often the reservoir needs changing and it appears in your Due list.','Import a plan file from LT-Planner (Import, then pick the file) and its beds and hydro systems arrive as Places. The app only keeps your records and reminds you; it never says what is safe.'],
   '0.30.2': ['A new button at the top lets you show plants, animals or other things one at a time, or everything. It only appears when you keep more than one kind, and it never changes or hides your records.','If you keep an AI key with your website account, Settings can now get it from your own Google Drive or Dropbox (send it there from your account page first), or take its pasted locked code. Either way your website password opens it on this device; we never see the key.','More Spanish.'],
@@ -10705,6 +10716,257 @@ Object.assign(ACT_GROUPS, {
   editFungus: el => fungusSheet(el.dataset.id),
   fungusLog: el => fungusLogSheet(el.dataset.id, el.dataset.kind),
 });
+
+/* ---------- Smart features settings (one simple section) ----------
+   1. What do you want?  Off / my Claude or ChatGPT app / Automatic with an AI key
+   2. Which AI?          Gemini or Claude   (automatic only)
+   3. Where is the key?  This device / My Dropbox or Drive / My website account
+   Only what the choice needs is shown. S.settings.ai stays 'off' | 'manual' | 'gemini' | 'api', so nothing else in the app changes. */
+function keySourceNow() {
+  const s = S.settings;
+  if (['device', 'storage', 'account'].includes(s.keySource)) return s.keySource;
+  return S.sync?.shareKeys ? 'storage' : 'device';
+}
+function smartSettingsHTML() {
+  const s = S.settings, auto = s.ai === 'gemini' || s.ai === 'api', mode = auto ? 'auto' : (s.ai === 'manual' ? 'manual' : 'off');
+  const prov = s.ai === 'api' ? 'api' : 'gemini', src = keySourceNow();
+  const radio = (v, t, d) => `<label class="radio"><input type="radio" name="mode" value="${v}" ${mode === v ? 'checked' : ''}><span><b>${h(tl(t))}</b><small>${h(tl(d))}</small></span></label>`;
+  const seg = (name, cur, items) => `<div class="choice" role="radiogroup" aria-label="${h(tl(name === 'prov' ? 'Which AI?' : 'Where is your key kept?'))}">${items.map(([v, t]) => `<label><input type="radio" name="${name}" value="${v}" ${cur === v ? 'checked' : ''}><span>${h(tl(t))}</span></label>`).join('')}</div>`;
+  const encOK = !!(S.sync?.enabled && S.sync.encrypt);
+  return sec('Smart features', null, `<form id="aiForm" novalidate>
+    <fieldset class="radios"><legend class="sr">${h(tl('Smart features'))}</legend>
+    ${radio('off', tlx('Off'), tlx('Everything works without them.'))}
+    ${radio('manual', tlx('Use my Claude or ChatGPT app'), tlx('Free with your existing account. Lineage Tracker prepares the instructions, you paste them into the app with your photo, then paste the reply back.'))}
+    ${radio('auto', tlx('Automatic, with an AI key'), tlx('Reads labels and answers questions by itself. You bring your own key, so it costs the project nothing.'))}
+    </fieldset>
+    <div id="smAuto" ${mode !== 'auto' ? 'hidden' : ''}>
+      <p class="choice-t">${h(tl('Which AI?'))}</p>
+      ${seg('prov', prov, [['gemini', 'Google Gemini'], ['api', 'Claude']])}
+      <p class="hint" id="provHint">${h(tl(prov === 'api' ? 'Billed by Anthropic per use. Reading a label typically costs around a cent or less.' : 'Google has a free tier (key from aistudio.google.com, no credit card). On the free tier Google may use what you send to improve its products. Only the label photo or question you choose is sent.'))}</p>
+      <p class="choice-t">${h(tl('Where is your key kept?'))}</p>
+      ${seg('src', src, [['device', 'This device'], ['storage', 'My Dropbox or Drive'], ['account', 'My website account']])}
+      <div id="srcDevice" ${src !== 'device' ? 'hidden' : ''}><p class="hint">${h(tl('You type the key in below. It stays on this device only.'))}</p></div>
+      <div id="srcStorage" ${src !== 'storage' ? 'hidden' : ''}>
+        ${encOK ? `<label class="chk"><input type="checkbox" id="smShare" ${S.sync.shareKeys ? 'checked' : ''}><span>${h(tl('Keep my key in my own storage so every device I use gets it'))}</span></label>
+        <p class="hint">${h(tl('Type the key in below once. It is locked with your sync passphrase before it leaves this device. Anyone who has both your passphrase and your storage could read it.'))}</p>`
+          : `<p class="hint">${h(tl('To keep a key in your Dropbox or Google Drive, switch on Sync below and protect it with a passphrase first. Then come back here.'))}</p>`}
+      </div>
+      <div id="smKeys" ${src === 'account' || (src === 'storage' && !encOK) ? 'hidden' : ''}>
+        <div id="apiFields" ${prov !== 'api' ? 'hidden' : ''}>
+          <label class="fld"><span>${h(tl('Claude API key'))}</span><input type="password" name="apiKey" value="${h(s.apiKey)}" placeholder="${h(tl('sk-ant-...'))}" autocomplete="off"></label>
+          <label class="fld"><span>${h(tl('Model'))}</span><input name="model" value="${h(s.model || DEFAULT_MODEL)}"></label>
+          <p class="hint">${h(tl('Create a key at console.anthropic.com. Anyone who can unlock this device can use it.'))}</p>
+        </div>
+        <div id="geminiFields" ${prov !== 'gemini' ? 'hidden' : ''}>
+          <label class="fld"><span>${h(tl('Gemini API key'))}</span><input type="password" name="geminiKey" value="${h(s.geminiKey || '')}" placeholder="${h(tl('From aistudio.google.com'))}" autocomplete="off"></label>
+          <label class="fld"><span>${h(tl('Model'))}</span><input name="geminiModel" value="${h(s.geminiModel || DEFAULT_GEMINI)}"></label>
+          <p class="hint">${h(tl('Get a free key at aistudio.google.com, under Get API key. If a model name stops working, Google may have renamed it; check the model list there.'))}</p>
+        </div>
+      </div>
+    </div>
+    <div class="actions" id="smBtns"><button class="btn primary" type="submit">${h(tl('Save'))}</button><button class="btn" type="button" data-act="testAI" id="testBtn" ${!auto || src === 'account' || (src === 'storage' && !encOK) ? 'hidden' : ''}>${h(tl('Test connection'))}</button></div></form>
+    <div id="srcAccount" ${!auto || src !== 'account' ? 'hidden' : ''}>${accountKeyHTML()}</div>`);
+}
+async function saveSmart() {
+  const f = $('#aiForm'); if (!f) return;
+  const keySourceBefore = keySourceNow();
+  const keysBefore = KEY_FIELDS.map(k => S.settings[k] || '').join('|');
+  const mode = f.querySelector('input[name=mode]:checked')?.value || 'off';
+  const prov = f.querySelector('input[name=prov]:checked')?.value || 'gemini';
+  const src = f.querySelector('input[name=src]:checked')?.value || 'device';
+  const hasKey = p => !!(p === 'api' ? S.settings.apiKey : S.settings.geminiKey);
+  if (mode === 'auto' && src === 'account' && !hasKey(prov)) { toast(tl('Use your account key below first.')); return false; }
+  if (mode === 'auto' && src === 'storage' && !(S.sync?.enabled && S.sync.encrypt) && !hasKey(prov)) { toast(tl('Switch on Sync with a passphrase first, or choose This device.')); return false; }
+  S.settings.ai = mode === 'auto' ? prov : mode;
+  if (mode === 'auto') S.settings.keySource = src;
+  if (mode === 'auto' && src !== 'account') {   // the account panel has its own form, so the key boxes only count for the other two
+    S.settings.apiKey = f.elements.apiKey.value.trim(); S.settings.model = f.elements.model.value.trim() || DEFAULT_MODEL;
+    S.settings.geminiKey = f.elements.geminiKey.value.trim(); S.settings.geminiModel = f.elements.geminiModel.value.trim() || DEFAULT_GEMINI;
+  }
+  if (KEY_FIELDS.map(k => S.settings[k] || '').join('|') !== keysBefore) { S.settings.keysAt = Date.now(); if (S.sync?.shareKeys) scheduleSync(2000); }
+  await saveSettings();
+  if (S.sync?.shareKeys && mode === 'auto' && src !== 'storage' && keySourceBefore === 'storage') await setKeySharing(false);
+  return true;
+}
+function mountSmartSettings() {
+  const f = $('#aiForm'); if (!f) return;
+  const sync = () => {
+    const mode = f.querySelector('input[name=mode]:checked')?.value, prov = f.querySelector('input[name=prov]:checked')?.value, src = f.querySelector('input[name=src]:checked')?.value;
+    const auto = mode === 'auto', encOK = !!(S.sync?.enabled && S.sync.encrypt);
+    $('#smAuto').hidden = !auto;
+    $('#apiFields').hidden = prov !== 'api'; $('#geminiFields').hidden = prov !== 'gemini';
+    $('#provHint').textContent = tl(prov === 'api' ? 'Billed by Anthropic per use. Reading a label typically costs around a cent or less.' : 'Google has a free tier (key from aistudio.google.com, no credit card). On the free tier Google may use what you send to improve its products. Only the label photo or question you choose is sent.');
+    $('#srcDevice').hidden = src !== 'device'; $('#srcStorage').hidden = src !== 'storage';
+    $('#smKeys').hidden = src === 'account' || (src === 'storage' && !encOK);
+    $('#srcAccount').hidden = !auto || src !== 'account';
+    $('#testBtn').hidden = !auto || src === 'account' || (src === 'storage' && !encOK);
+  };
+  f.addEventListener('change', async e => {
+    if (e.target.id === 'smShare') { const ok = await setKeySharing(e.target.checked); if (!ok) e.target.checked = false; else toast(e.target.checked ? tl('Keys will be shared between your devices') : tl('Keys are no longer shared')); return; }
+    if (['mode', 'prov', 'src'].includes(e.target.name)) sync();
+  });
+  f.addEventListener('submit', async e => { e.preventDefault(); if (await saveSmart()) toast('Settings saved'); });
+  $('#acctKeyForm')?.addEventListener('click', async e => {
+    const b = e.target.closest('[data-store]'); if (!b) return;
+    const fm = $('#acctKeyForm'), msg = $('#acctKeyMsg'); msg.textContent = tl('Looking…'); b.disabled = true;
+    try { fm.elements.code.value = await fetchStoredKey(b.dataset.store); msg.textContent = tl('Found it. Type your website password and press Use this key.'); fm.elements.pw.focus(); }
+    catch (err) { msg.textContent = err.message; }
+    b.disabled = false;
+  });
+  $('#acctKeyForm')?.addEventListener('submit', async e => {
+    e.preventDefault(); const fm = e.target, msg = $('#acctKeyMsg'); msg.textContent = '';
+    try { const r = await useAccountKey(fm.elements.code.value, fm.elements.pw.value); S.settings.keySource = 'account'; await saveSettings(); fm.reset(); toast(tl('Your {name} key is set up on this device', { name: r.provider === 'gemini' ? 'Gemini' : 'Claude' })); render(); }
+    catch (err) { msg.textContent = err.message; }
+  });
+}
+
+/* ---------- Review with AI ----------
+   For packets scanned while smart features were off (or failed). Reads the saved label photos and offers what it found.
+   Nothing is changed until the member ticks it and presses Add. Empty boxes are ticked; boxes that already hold something are left unticked. */
+const lotPhotoAll = l => (Array.isArray(l?.photoIds) ? l.photoIds.filter(x => typeof x === 'string' && x) : []);
+function lotPhotoIds(l) {
+  const all_ = Array.isArray(l?.photoIds) ? l.photoIds.filter(x => typeof x === 'string' && x) : [];
+  const tg = l?.photoTags && typeof l.photoTags === 'object' ? l.photoTags : {};
+  const pk = all_.filter(x => /^packet-/.test(String(tg[x] || '')));
+  return (pk.length ? pk : all_).slice(0, 2);
+}
+function lotNeedsReview(l) {
+  if (!l || l.type !== 'stock' || l.aiReviewedAt || l.crossId || l.status === 'used' || !lotPhotoIds(l).length) return false;
+  const s = get(l.strainId);
+  if (l.cloneOf || l.propMethod || (get(l.strainId) && get(l.strainId).kind === 'animal')) return false;
+  return !l.batch || !l.year || !l.bestBefore || !!s && (!s.species || !s.group);
+}
+const lotsToReview = () => all('stock').filter(lotNeedsReview).sort((a, b) => String(title(a)).localeCompare(String(title(b))));
+function reviewNoticeHTML() {
+  const n = S.settings.ai === 'off' || WS.cur.readOnly ? 0 : lotsToReview().length;
+  return n ? `<div class="notice">${h(tl('{n} scanned packets have photos but missing details.', { n }))} <button type="button" class="linkish" style="min-height:44px;font-size:1rem" data-act="reviewQueue">${h(tl('Review with AI'))}</button></div>` : '';
+}
+function reviewQueueSheet() {
+  const list = lotsToReview();
+  sheet('Review with AI', `${aiMode() === 'off' ? `<div class="notice warn">${h(tl('Smart features are off.'))} <a href="#/settings" data-close>${h(tl('Turn them on in Settings'))}</a></div>` : ''}
+    <p class="hint">${h(tl('These packets have photos but some details are empty. Pick one to read its photos. Nothing is changed until you tick it and press Add.'))}</p>
+    ${list.length ? `<ul class="list">${list.map(l => `<li class="row"><span class="grow"><b>${h(title(l))}</b></span><button type="button" class="btn sm" style="min-height:44px" data-act="reviewLot" data-id="${h(l.id)}" data-q="1">${h(tl('Review'))}</button></li>`).join('')}</ul>` : `<p class="muted">${h(tl('All done. Nothing left to review.'))}</p>`}`);
+}
+function reviewLotSheet(id, fromQueue = false) {
+  const l = get(id); if (!l || l.type !== 'stock') return;
+  const ids = lotPhotoIds(l), s = get(l.strainId);
+  const mode = aiMode();
+  const el = sheet('Review with AI', `<p class="hint"><b>${h(title(l))}</b></p>
+    ${ids.length ? `<div class="ph-grid scan-grid">${ids.map(p => `<div class="ph-c"><div class="ph-t"><img data-photo="${h(p)}" alt="${h(tl('Packet photo'))}"></div></div>`).join('')}</div>` : `<p class="muted">${h(tl('This lot has no photos to read.'))}</p>`}
+    ${aiAuto() && mode === 'gemini' ? `<p class="hint">${h(tl('The label photos are sent to Google Gemini to read them.'))}</p>` : ''}<div id="rvBox"></div><div id="rvOut"></div>`);
+  hydrate(el);
+  const box = $('#rvBox', el), out = $('#rvOut', el);
+  let token = 0;
+  const show = o => {
+    const clean = v => (typeof v === 'string' || (typeof v === 'number' && isFinite(v)) ? String(v).trim().slice(0, 400) : '');
+    o = o && typeof o === 'object' ? o : {};
+    const printed = o.speciesPrinted === true;
+    const bb = /^\d{4}-\d{2}/.test(o.bestBefore || '') ? String(o.bestBefore).slice(0, 7) : '';
+    const rows = [
+      ['batch', 'Batch or lot number', 'lot', l.batch, clean(o.batch)],
+      ['year', 'Packed or bought', 'lot', l.year, clean(o.year)],
+      ['bestBefore', 'Best before', 'lot', l.bestBefore, bb],
+      ['source', 'Breeder or seller', 'lot', l.source, clean(o.origin)],
+      ...(s ? [['group', 'Group', 'strain', s.group, clean(o.group)], ['species', 'Species (scientific name)', 'strain', s.species, clean(o.species)]] : []),
+      ['notes', 'Printed details worth keeping', 'note', '', clean(o.notes)],
+    ].filter(([k, , sc, cur, val]) => val && String(cur || '').trim() !== val && !(sc === 'note' && notesFor((s || l).id).some(n => String(n.text || '').includes(val))));
+    const name = clean(o.name);
+    out.innerHTML = `${s && name && name.toLowerCase() !== String(s.name).toLowerCase() ? `<p class="hint">${h(tl('The label reads "{name}". The name is not changed.', { name }))}</p>` : ''}
+      ${rows.length ? `<form id="rvForm" novalidate><ul class="list">${rows.map(([k, lab, sc, cur, val], i) => `<li class="row"><label class="chk" style="min-height:44px"><input type="checkbox" name="r${i}" ${String(cur || '').trim() || (sc === 'note' && l.aiReviewedAt) ? '' : 'checked'}><span><b>${h(tl(lab))}</b>: ${h(val)}${k === 'species' && printed ? `<small class="muted"> (${h(tl('printed on the label, so it is marked as confirmed'))})</small>` : ''}${String(cur || '').trim() ? `<small class="muted"> (${h(tl('you have'))} ${h(cur)}, ${h(tl('tick to replace'))})</small>` : ''}</span></label></li>`).join('')}</ul>
+        <div class="actions sheet-actions"><button class="btn primary" type="submit">${h(tl('Add ticked details'))}</button></div></form>` : `<div class="notice">${h(tl('Nothing new was found on the label.'))}</div><div class="actions sheet-actions"><button type="button" class="btn" id="rvDone">${h(tl('Done'))}</button></div>`}`;
+    const finish = async () => {
+      try { const fresh = get(id); if (fresh) { fresh.aiReviewedAt = today(); await save(fresh); } closeSheet(); if (fromQueue) reviewQueueSheet(); else render(); } catch (err) { toast(err.message); }
+    };
+    $('#rvDone', el)?.addEventListener('click', e => { e.target.disabled = true; finish(); });
+    $('#rvForm', el)?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button[type=submit]'); if (btn.disabled) return; btn.disabled = true;
+      try {
+        const lot = get(id), st = lot && get(lot.strainId); if (!lot) { closeSheet(); return; }
+        let note = '', stDirty = false, n = 0;
+        const empty = v => !String(v == null ? '' : v).trim();
+        rows.forEach(([k, , sc, cur, val], i) => {
+          if (!e.target.elements['r' + i]?.checked) return;
+          const replace = !empty(cur);
+          if (sc === 'lot') { if (replace || empty(lot[k])) { lot[k] = val; n++; } }
+          else if (sc === 'strain' && st) {
+            if (replace || empty(st[k])) { st[k] = val; stDirty = true; n++; if (k === 'species') st.speciesVerified = printed; }
+          } else if (sc === 'note') note = val;
+        });
+        lot.aiReviewedAt = today(); await save(lot); if (st && stDirty) await save(st);
+        if (note) { await save({ id: uid(), type: 'note', refId: (st || lot).id, date: today(), text: `From the label: ${note}`, photoIds: [] }); n++; }
+        closeSheet(); toast(n ? tl('Details added') : tl('Nothing was added')); if (fromQueue) reviewQueueSheet(); else render();
+      } catch (err) { toast(err.message); btn.disabled = false; }
+    });
+  };
+  const run = async provider => {
+    const t = ++token; const who = (provider || (mode === 'gemini' ? 'gemini' : 'claude')) === 'gemini' ? 'Gemini' : 'Claude';
+    box.innerHTML = aiWaitHTML(`Reading the label with ${who}… usually 5 to 15 seconds`, 'rvCancel');
+    $('#rvCancel', el)?.addEventListener('click', () => { token++; box.innerHTML = `<div class="notice">${h(tl('Stopped.'))} <button type="button" class="btn sm" style="min-height:44px" id="rvAgain">${h(tl('Read again'))}</button></div>`; $('#rvAgain', el)?.addEventListener('click', () => run(provider)); });
+    try {
+      const r = await readLabel(ids, { provider, onRetry: n => { if (t === token) { box.innerHTML = aiWaitHTML(`${who} is busy, trying again (${n} of 2)…`, 'rvCancel'); $('#rvCancel', el)?.addEventListener('click', () => { token++; box.innerHTML = `<div class="notice">${h(tl('Stopped.'))} <button type="button" class="btn sm" style="min-height:44px" id="rvAgain2">${h(tl('Read again'))}</button></div>`; $('#rvAgain2', el)?.addEventListener('click', () => run(provider)); }); } } });
+      if (t !== token) return;
+      box.innerHTML = ''; show(r);
+    } catch (err) {
+      if (t !== token) return;
+      const alt = otherProvider(err.provider);
+      box.innerHTML = `<div class="notice warn">${h(err.message)}<div class="actions tight"><button type="button" class="btn sm" style="min-height:44px" id="rvRetry">${h(tl('Try again'))}</button><button type="button" class="btn sm" style="min-height:44px" id="rvSkip">${h(tl('Skip this packet'))}</button>${alt ? `<button type="button" class="btn sm" style="min-height:44px" id="rvAlt">${h(tl('Read with {who}', { who: alt === 'gemini' ? 'Gemini' : 'Claude' }))}</button>` : ''}</div></div>`;
+      $('#rvRetry', el)?.addEventListener('click', () => run(err.provider));
+      $('#rvSkip', el)?.addEventListener('click', async () => { try { const f = get(id); if (f) { f.aiReviewedAt = today(); await save(f); } closeSheet(); if (fromQueue) reviewQueueSheet(); else render(); } catch (e2) { toast(e2.message); } });
+      $('#rvAlt', el)?.addEventListener('click', () => run(alt));
+    }
+  };
+  if (!ids.length) return;
+  if (aiAuto()) { run(); }
+  else if (mode === 'manual') {
+    box.innerHTML = `<div class="manual"><b>${h(tl('Read it with your Claude or ChatGPT app'))}</b><ol><li>${h(tl('Copy the instructions.'))}</li><li>${h(tl('Start a chat in Claude or ChatGPT, attach the same photos and paste.'))}</li><li>${h(tl('Copy the whole reply and paste it below.'))}</li></ol><button type="button" class="btn" id="rvCopy">${h(tl('Copy instructions'))}</button><label class="fld"><span>${h(tl('Reply'))}</span><textarea id="rvPaste" rows="4" spellcheck="false"></textarea></label><button type="button" class="btn primary" id="rvUse">${h(tl('Use reply'))}</button></div>`;
+    $('#rvCopy', el).addEventListener('click', async () => toast((await copyText(labelPrompt(ids.length))) ? 'Instructions copied' : 'Copy failed. Select and copy by hand'));
+    $('#rvUse', el).addEventListener('click', () => { try { show(parseJSON($('#rvPaste', el).value)); } catch (err) { toast(err.message); } });
+  } else box.innerHTML = `<div class="notice warn">${h(tl('Smart features are off.'))} <a href="#/settings" data-close>${h(tl('Turn them on in Settings'))}</a></div>`;
+}
+Object.assign(ACT_GROUPS, {
+  reviewQueue: () => reviewQueueSheet(),
+  reviewLot: el => reviewLotSheet(el.dataset.id, !!el.dataset.q),
+});
+
+/* ---------- Traits of interest (flagged on a plant or animal, kept out of the log) ----------
+   Stored on the record as i.interest = [{ id, name, detail, date }]. Restore does not sanitise, so everything is read through interestOf(). */
+function interestOf(i) {
+  const a = Array.isArray(i?.interest) ? i.interest : [];
+  const s = v => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
+  return a.map((x, n) => (x && typeof x === 'object' ? { id: s(x.id) || 'n' + n, name: s(x.name).slice(0, 120), detail: s(x.detail).slice(0, 600), date: s(x.date).slice(0, 10) } : null)).filter(x => x && x.name);
+}
+const interestNames = () => [...new Set(all('individual').flatMap(i => interestOf(i).map(x => x.name)))].sort((a, b) => a.localeCompare(b)).slice(0, 80);
+function interestHTML(i) {
+  if (WS.cur.readOnly && !interestOf(i).length) return '';
+  const list = interestOf(i);
+  return sec('Traits of interest', list.length || null, `${list.length ? `<ul class="list">${list.map(x => `<li class="row"><span class="main"><span class="s wrap"><b>${h(x.name)}</b>${x.detail ? `, ${h(x.detail)}` : ''}${x.date ? ` <span class="muted">${h(x.date)}</span>` : ''}</span></span>${WS.cur.readOnly ? '' : `<button type="button" class="btn sm" style="min-height:44px" data-act="editInterest" data-id="${h(i.id)}" data-tid="${h(x.id)}">${h(tl('Edit'))}</button>`}</li>`).join('')}</ul>` : `<p class="muted">${h(tl('Flag a trait you like here, such as early fruit, a colour or good vigour, so it is not lost in the log.'))}</p>`}
+    ${WS.cur.readOnly ? '' : `<p><button type="button" class="btn" data-act="addInterest" data-id="${h(i.id)}">${ic('plus')}${h(tl('Flag a trait'))}</button></p>`}`);
+}
+function interestSheet(recId, tid) {
+  const r = get(recId); if (!r) return;
+  const cur = tid ? interestOf(r).find(x => x.id === tid) : null;
+  formSheet(cur ? 'Edit trait' : 'Flag a trait', `
+    <label class="fld"><span>${h(tl('Trait'))}</span><input name="name" list="intNames" value="${h(cur?.name || '')}" placeholder="${h(tl('e.g. early fruit, deep colour, mildew resistance'))}" autocomplete="off"><datalist id="intNames">${interestNames().map(n => `<option value="${h(n)}">`).join('')}</datalist></label>
+    ${F.area('detail', 'What you saw (optional)', cur?.detail || '', '', 3)}
+    ${F.date('date', 'Date', cur?.date || today())}`, {
+    onSave: async d => {
+      const name = String(d.name || '').trim(); if (!name) throw new Error(tl('Type the trait first'));
+      const rec = get(recId); if (!rec) return;
+      const list = interestOf(rec);
+      const item = { id: cur?.id || uid(), name, detail: typeof d.detail === 'string' ? d.detail.trim() : '', date: d.date || today() };
+      const k = list.findIndex(x => x.id === item.id);
+      if (k >= 0) list[k] = item; else list.push(item);
+      rec.interest = list; await save(rec); closeSheet(); toast(tl('Saved')); render();
+    },
+    confirmText: tl('Remove this trait from the list? This cannot be undone. The plant and its log stay.'), doneText: tl('Trait removed'),
+    ...(cur ? { onDelete: async () => { const rec = get(recId); if (rec) { rec.interest = interestOf(rec).filter(x => x.id !== cur.id); await save(rec); } } } : {}),
+  });
+}
+Object.assign(ACT_GROUPS, {
+  addInterest: el => interestSheet(el.dataset.id),
+  editInterest: el => interestSheet(el.dataset.id, el.dataset.tid),
+});
 /* v0.25: translation framework, screens and actions (language picker, page frame words) */
 function languageSettingsHTML() {
   const real = LT_LANGS, cur = S.settings.lang && S.settings.lang !== 'auto' ? S.settings.lang : 'en', sug = suggestedLanguage();
@@ -10753,7 +11015,7 @@ function strainRow(s, lotCount) {
   return `<li data-s="${h([s.name, s.species, s.group, s.origin].join(' ').toLowerCase())}"><a class="row" href="#/strain/${s.id}">${thumbOf(s)}<span class="main"><span class="t">${h(s.name)}</span><span class="s">${sub}</span></span>${s.species && !s.speciesVerified ? `<span class="chip warn">${h(tl('Unconfirmed'))}</span>` : ''}</a></li>`;
 }
 function lotRow(l) {
-  const past = l.bestBefore && l.bestBefore.slice(0, 7) < today().slice(0, 7);
+  const past = l.bestBefore && String(l.bestBefore).slice(0, 7) < today().slice(0, 7);
   const sub = [l.source, l.batch && `Batch ${l.batch}`, l.year].filter(Boolean).map(h).join(', ');
   const st = l.status === 'archive' ? `<span class="chip">${h(tl('Archive'))}</span>` : l.status === 'used' ? `<span class="chip">${h(tl('Used up'))}</span>` : '';
   const low = l.qty != null && l.qty !== '' && l.minQty != null && l.minQty !== '' && +l.qty < +l.minQty;
@@ -10764,7 +11026,7 @@ function indRow(i) {
   const s = get(i.strainId), p = get(i.projectId), pl = get(i.placeId);
   const sc = scoreOf(i, projectTraits(p));
   const sub = [kindsKept().length > 1 && !viewKind() ? tl(kindOf(i) === 'animal' ? 'Animal' : 'Plant') : '', i.isGroup ? mixText(i) : s?.name, ageText(i.startDate), pl?.name, p?.name, i.generation, i.status && i.status !== 'Active' ? i.status : ''].filter(Boolean).map(h).join(', ');
-  return `<li data-s="${h([i.code, i.name, ...(i.aka || []), s?.name, p?.name, i.generation, i.status, pl?.name, pl?.method].join(' ').toLowerCase())}"><a class="row" href="#/ind/${i.id}">${thumbOf(i)}<span class="main"><span class="tag sm">${h(i.code || 'Untagged')}</span>${i.isGroup ? ` <span class="chip">Group · ${+i.count || 0}</span>` : ''}<span class="s wrap">${i.name ? `<span class="nm">${h(i.name)}</span>, ` : ''}${sub}</span></span>${scoreBadge(sc.pct)}</a></li>`;
+  return `<li data-s="${h([i.code, i.name, ...(i.aka || []), s?.name, p?.name, i.generation, i.status, pl?.name, pl?.method, ...interestOf(i).map(x => x.name)].join(' ').toLowerCase())}"><a class="row" href="#/ind/${i.id}">${thumbOf(i)}<span class="main"><span class="tag sm">${h(i.code || 'Untagged')}</span>${i.isGroup ? ` <span class="chip">Group · ${+i.count || 0}</span>` : ''}${interestOf(i).length ? ` <span class="chip" title="${h(tl('Traits of interest'))}">★ ${interestOf(i).length}</span>` : ''}<span class="s wrap">${i.name ? `<span class="nm">${h(i.name)}</span>, ` : ''}${sub}</span></span>${scoreBadge(sc.pct)}</a></li>`;
 }
 function crossRow(c) {
   const sub = [fmtDate(c.date), c.method, c.status].filter(Boolean).map(h).join(', ');
@@ -10850,10 +11112,10 @@ function pLibrary(_, q) {
   } else {
     let items = all('stock').filter(okKind);
     let note = '';
-    if (q.due === 'germ') { const ids = new Set(); const t = today(), retest = (+S.settings.germRetestMonths || 12) * 30.4; for (const l of items) { if (l.status === 'used') continue; const tests = germsFor(l.id), open = tests.find(g => !g.done), last = tests.find(g => g.done); const past = l.bestBefore && l.bestBefore.slice(0, 7) < t.slice(0, 7); if (!open && (!last || daysBetween(last.date, t) > retest) && (past || l.status === 'archive' || last)) ids.add(l.id); } items = items.filter(l => ids.has(l.id)); note = tl('Lots due a germination test. Open one and tap Start a germination test.'); }
+    if (q.due === 'germ') { const ids = new Set(); const t = today(), retest = (+S.settings.germRetestMonths || 12) * 30.4; for (const l of items) { if (l.status === 'used') continue; const tests = germsFor(l.id), open = tests.find(g => !g.done), last = tests.find(g => g.done); const past = l.bestBefore && String(l.bestBefore).slice(0, 7) < t.slice(0, 7); if (!open && (!last || daysBetween(last.date, t) > retest) && (past || l.status === 'archive' || last)) ids.add(l.id); } items = items.filter(l => ids.has(l.id)); note = tl('Lots due a germination test. Open one and tap Start a germination test.'); }
     if (q.due === 'low') { items = items.filter(l => l.qty != null && l.qty !== '' && l.minQty != null && l.minQty !== '' && +l.qty < +l.minQty); note = tl('Lots below the amount you set to keep.'); }
     items.sort((a, b) => title(a).localeCompare(title(b)));
-    body = (note ? `<div class="notice">${note} <a href="#/library?tab=lots">${h(tl('Show all lots'))}</a></div>` : '') + (items.length ? (note ? `<ul class="list">${items.map(lotRow).join('')}</ul>` : libraryLotsHTML(items)) : emptyBox(keepsNow() === 'animals' ? tl('Stock is the eggs, semen straws or young you hold.') : tl('Lots are the physical packets, saved seed, eggs or straws you hold.'), 'newLot', keepsNow() === 'animals' ? tl('Add stock') : tl('Add a lot')));
+    body = (note ? '' : reviewNoticeHTML()) + (note ? `<div class="notice">${note} <a href="#/library?tab=lots">${h(tl('Show all lots'))}</a></div>` : '') + (items.length ? (note ? `<ul class="list">${items.map(lotRow).join('')}</ul>` : libraryLotsHTML(items)) : emptyBox(keepsNow() === 'animals' ? tl('Stock is the eggs, semen straws or young you hold.') : tl('Lots are the physical packets, saved seed, eggs or straws you hold.'), 'newLot', keepsNow() === 'animals' ? tl('Add stock') : tl('Add a lot')));
   }
   const animalOnly = keepsNow() === 'animals' || kind === 'animal';
   const canScan = on('scan') && !animalOnly && (tab === 'varieties' || tab === 'lots');
@@ -10897,13 +11159,14 @@ function pLot(id) {
   const [m, f] = parentsOf(l);
   const inds = all('individual').filter(i => i.stockId === id).sort(byCode);
   const notes = notesFor(id);
-  const past = l.bestBefore && l.bestBefore.slice(0, 7) < today().slice(0, 7);
-  return `${l.photoIds?.length ? `<img class="cover" data-photo="${l.photoIds[0]}" data-full="1" data-act="photo" alt="${h(tl('Label photo'))}">` : ''}
+  const past = l.bestBefore && String(l.bestBefore).slice(0, 7) < today().slice(0, 7);
+  return `${lotPhotoAll(l).length ? `<img class="cover" data-photo="${h(lotPhotoAll(l)[0])}" data-full="1" data-act="photo" alt="${h(tl('Label photo'))}">` : ''}
   <div class="hero"><h1>${h(title(l))}</h1><p class="sub">${h(w.lot)}${s && l.label ? `, <a href="#/strain/${s.id}">${h(s.name)}</a>` : ''}</p>${past ? `<span class="chip warn">${h(tl('Past best-before. Consider a germination test.'))}</span>` : ''}</div>
   <dl class="facts">${s && !l.label ? factLink(vbCap(), s) : ''}${formOf(l) !== 'seed' ? fact('What it is', FORMS[formOf(l)].label) : ''}${factLink('Clone of', get(l.cloneOf))}${l.propMethod ? fact('Method', l.propMethod) : ''}${fact('Source', l.source)}${fact('Batch', l.batch)}${fact(formOf(l) === 'eggs' ? 'Laid, collected or bought' : 'Packed, harvested or bought', l.year)}${fact('Best before', fmtDate(l.bestBefore))}${fact('Quantity', qtyText(l))}${l.minQty != null && l.minQty !== '' ? fact('Keep at least', `${fmtNum(l.minQty)}${l.unit ? ' ' + l.unit : ''}`) : ''}${fact('Stored', l.location)}${fact('Status', LOT_STATUS[l.status])}${on('projects') ? factLink('Project', p) : ''}${on('saving') ? factLink((kindOf(l) === 'animal' ? 'From pairing' : 'From cross'), c) + factLink('Mother', m) + factLink('Father', f) : ''}</dl>
   ${l.notes ? `<p class="prose">${h(l.notes)}</p>` : ''}
-  ${l.photoIds?.length > 1 ? `<div class="ph-grid">${l.photoIds.slice(1).map(x => `<img data-photo="${x}" data-act="photo" alt="">`).join('')}</div>` : ''}
+  ${lotPhotoAll(l).length > 1 ? `<div class="ph-grid">${lotPhotoAll(l).slice(1).map(x => `<img data-photo="${h(x)}" data-act="photo" alt="">`).join('')}</div>` : ''}
   <div class="actions"><button class="btn primary" data-act="newInd" data-preset="${pre({ stockId: id, strainId: l.strainId || '', projectId: l.projectId || '', motherId: l.cloneOf ? '' : m?.id || '', fatherId: l.cloneOf ? '' : f?.id || '', cloneOf: l.cloneOf || '', propMethod: l.propMethod || '' })}">${ic('tag')}${h(formOf(l) === 'seed' || formOf(l) === 'eggs' ? w.startHatch : 'Plant one out')}</button>${on('trays') && formOf(l) === 'seed' ? `<button class="btn" data-act="newTray" data-lot="${id}">${ic('library')}${h(tl('Sow a tray'))}</button>` : ''}${on('pedigree') ? `<button class="btn" data-act="printProvenance" data-id="${id}">${h(tl('Provenance'))}</button>` : ''}${on('labels') && l.status !== 'used' ? `<a class="btn" href="#/labels?what=lots&pick=${h(id)}">${ic('tag')}${h(tl('Print sticker'))}</a>` : ''}${on('share') ? `<button class="btn" data-act="friendShare" data-id="${id}">${ic('share')}${h(tl('Share'))}</button>` : ''}${offersOn() ? `<button class="btn" data-act="addToList" data-id="${id}">${ic('log')}${h(tl('Add to list'))}</button>` : ''}<button class="btn" data-act="note" data-ref="${id}">${ic('note')}${h(tl('Add note'))}</button>${on('due') ? `<button class="btn" data-act="newReminder" data-ref="${id}">${ic('clock')}${h(tl('Remind me'))}</button>` : ''}<button class="btn" data-act="editLot" data-id="${id}">${h(tl('Edit'))}</button></div>
+  ${lotPhotoIds(l).length && !WS.cur.readOnly ? `<p class="actions tight"><button type="button" class="btn" data-act="reviewLot" data-id="${h(id)}">${h(tl(l.aiReviewedAt ? 'Review with AI again' : 'Review with AI'))}</button></p>` : ''}
   ${on('germ') && formOf(l) === 'seed' ? germSectionHTML(l) : ''}
   ${clonesOf(id).length ? sec('Planted out', clonesOf(id).length, `<ul class="list">${clonesOf(id).map(r => (r.type === 'individual' ? indRow(r) : lotRow(r))).join('')}</ul>`) : ''}
   ${sec('Notes', notes.length, notes.length ? logList(notes) : `<p class="muted">${h(tl('Log storage checks and how this lot performed.'))}</p>`)}
@@ -10965,6 +11228,7 @@ function pInd(id) {
   ${flowerButtonsHTML(i)}
   <dl class="facts">${startFactHTML(i)}${selectionFactHTML(i)}${purdyFactHTML(i)}${founderFactHTML(i)}${flowerFactHTML(i)}${(i.aka || []).length ? fact('Also known as', i.aka.join(', ')) : ''}${get(i.trayId) ? `<div><dt>${h(tl('From tray'))}</dt><dd><a href="#/tray/${i.trayId}">${h(get(i.trayId).code)}</a>, cell ${h(i.trayCell || '')}</dd></div>` : ''}${factLink('Clone of', get(i.cloneOf))}${i.cloneOf && i.propMethod ? fact('Method', i.propMethod) : ''}${on('projects') ? factLink('Project', p) : ''}${i.ringId ? fact('Ring or band', i.ringId) : ''}${i.microchip ? fact('Microchip', i.microchip) : ''}${i.regNo ? fact('Registration', i.regNo) : ''}${pl ? `<div><dt>${h(tl('Place'))}</dt><dd><a href="#/place/${pl.id}">${h(pl.name)}</a>${pl.method ? `<span class="muted small" style="display:block;font-weight:400">${h(pl.method)}</span>` : ''}</dd></div>` : ''}${fact('Generation', i.generation)}${fact('Sex', i.sex)}${on('coi') && coiOf(i) != null ? `<div><dt>${h(tl('Inbreeding'))}</dt><dd>${coiChip(coiOf(i), kindOf(i), '')}</dd></div>` : ''}${fact(i.cloneOf ? 'Taken' : w.start, fmtDate(i.startDate))}${fact('Status', i.status)}${i.goalV ? fact('Selected under', `Goal v${i.goalV}`) : ''}${factLink('From lot', lot)}${factLink((kindOf(i) === 'animal' ? 'From pairing' : 'From cross'), cr)}</dl>
   ${i.description ? `<p class="prose">${h(i.description)}</p>` : ''}
+  ${interestHTML(i)}
   ${on('records') ? recordsHTML(i) : ''}
   ${on('traits') ? scoresHTML(i, projectTraits(p), p) : ''}
   ${on('selection') && (KEPT.includes(i.status) || i.status === 'Culled') && !i.selection?.reasons?.length ? `<div class="notice">Why was ${h(i.code)} ${i.status === 'Culled' ? 'culled' : 'kept'}? <button class="linkish" data-act="whySelected" data-id="${id}" data-d="${i.status === 'Culled' ? 'rejected' : 'kept'}">${h(tl('Add the reasons'))}</button></div>` : ''}
@@ -11052,7 +11316,6 @@ function pAsk() {
 
 function pSettings() {
   const s = S.settings;
-  const radio = (v, t, d) => `<label class="radio"><input type="radio" name="ai" value="${v}" ${s.ai === v ? 'checked' : ''}><span><b>${h(tl(t))}</b><small>${h(tl(d))}</small></span></label>`;
   return `<h1>${h(tl('Settings'))}</h1>
   <p class="notice small" style="margin-top:0">${ic('cloud')} ${h(tl('Online connections (sync, AI help, weather) are switched on and off with the cloud button at the top. They are set up here.'))} <button type="button" class="linkish" data-act="netPanel">${h(tl('Open online connections'))}</button></p>
   ${partnerSettingsHTML()}
@@ -11065,24 +11328,7 @@ function pSettings() {
     <form id="bcForm" novalidate><div class="two">${F.text('breederCode', 'Breeder code', breederCode(), 'A few letters or numbers')}</div><p class="hint">Added to tags on anything you share, like ${h(breederCode() || 'K7Q2')}·AB-F2-P14, so your lines are never confused with someone else's. Worked out from your random user ID unless you choose your own.</p></form>`)}
   ${on('crossCodes') ? crossCodeSettingsHTML() : ''}
   ${sec('Appearance', null, `<label class="fld" style="max-width:280px"><span>${h(tl('Theme'))}</span><select id="themeSel">${[['auto', tlx('Match my device')], ['light', tlx('Light')], ['dark', tlx('Dark')]].map(([v, t]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${h(tl(t))}</option>`).join('')}</select></label>`)}
-  ${sec('Smart features', null, `<form id="aiForm" novalidate><fieldset class="radios"><legend class="sr">${h(tl('Smart features'))}</legend>
-    ${radio('off', tlx('Off'), tlx('Everything works without them.'))}
-    ${radio('manual', tlx('Use my Claude or ChatGPT app'), tlx('Free with your existing account. Lineage Tracker prepares the instructions, you paste them into the app with your photo, then paste the reply back.'))}
-    ${radio('gemini', tlx('Google Gemini API key'), tlx('Automatic label reading and questions. Google offers a free tier with a key from Google AI Studio and no credit card. On the free tier Google may use what you send to improve its products, so Lineage Tracker only sends the label photo or question you choose. The key is stored only on this device.'))}
-    ${radio('api', tlx('Claude API key'), tlx('Fully automatic label reading and questions. Billed by Anthropic per use; reading a label typically costs around a cent or less. The key is stored only on this device.'))}
-    </fieldset>
-    <div id="apiFields" ${s.ai !== 'api' ? 'hidden' : ''}>
-      <label class="fld"><span>${h(tl('API key'))}</span><input type="password" name="apiKey" value="${h(s.apiKey)}" placeholder="${h(tl('sk-ant-...'))}" autocomplete="off"></label>
-      <label class="fld"><span>${h(tl('Model'))}</span><input name="model" value="${h(s.model || DEFAULT_MODEL)}"></label>
-      <p class="hint">${h(tl('Create a key at console.anthropic.com. Anyone who can unlock this device can use it.'))}</p>
-    </div>
-    <div id="geminiFields" ${s.ai !== 'gemini' ? 'hidden' : ''}>
-      <label class="fld"><span>${h(tl('Gemini API key'))}</span><input type="password" name="geminiKey" value="${h(s.geminiKey || '')}" placeholder="${h(tl('From aistudio.google.com'))}" autocomplete="off"></label>
-      <label class="fld"><span>${h(tl('Model'))}</span><input name="geminiModel" value="${h(s.geminiModel || DEFAULT_GEMINI)}"></label>
-      <p class="hint">${h(tl('Get a free key at aistudio.google.com, under Get API key. If a model name stops working, Google may have renamed it; check the model list there.'))}</p>
-    </div>
-    <div class="actions"><button class="btn primary" type="submit">${h(tl('Save'))}</button><button class="btn" type="button" data-act="testAI" ${!['api', 'gemini'].includes(s.ai) ? 'hidden' : ''} id="testBtn">${h(tl('Test connection'))}</button></div></form>`)}
-  ${sec('AI key from my website account', null, accountKeyHTML())}
+  ${smartSettingsHTML()}
   ${offersSettingsHTML()}
   ${!on('share') ? '' : sec('Sharing', null, `<form id="shareForm" novalidate>${partner() ? `<p>Shared pictures and captions say "Made with ${h(creditName())}".</p>` : ''}<p class="hint">${partner() ? '' : h(tl('Pictures and captions you share say "Made with Lineage Tracker", so other breeders can find the app. '))}You can still edit every caption before posting.</p></form>${CONFIG.donateUrl ? `<p style="margin-top:10px">${h(tl('Lineage Tracker is free. If it helps you, you can support its development.'))}</p><a class="btn tagc" href="${h(CONFIG.donateUrl)}" target="_blank" rel="noopener">${h(tl('Support Lineage Tracker'))}</a>` : ''}`)}
   ${on('weather') ? `<p class="hint" style="margin:14px 0 0">${h(tl('Weather, sites and rain gauges are now in'))} <a href="#/farm">${farmTitle()}</a>.</p>` : ''}
@@ -11189,7 +11435,7 @@ function mountPhotos(root, ids, opts = {}) {
   });
   return st;
 }
-function formSheet(titleText, inner, { onSave, onDelete, saveLabel = 'Save' }) {
+function formSheet(titleText, inner, { onSave, onDelete, saveLabel = 'Save', confirmText, doneText }) {
   const el = sheet(titleText, `<form class="frm" novalidate>${inner}<div class="actions sheet-actions"><button type="submit" class="btn primary">${h(tl(saveLabel))}</button>${onDelete ? `<button type="button" class="btn danger" data-del>${h(tl('Delete'))}</button>` : ''}</div></form>`);
   const form = $('form', el);
   form.addEventListener('submit', async e => {
@@ -11197,8 +11443,8 @@ function formSheet(titleText, inner, { onSave, onDelete, saveLabel = 'Save' }) {
     try { await onSave(formData(form), form, el); } catch (err) { console.warn(err.message); toast(err.message || 'That could not be saved'); }
   });
   if (onDelete) $('[data-del]', el).addEventListener('click', async () => {
-    if (!confirm('Move this to the recycle bin? Its notes and records go with it. You can restore it for 30 days.' + syncNote())) return;
-    const to = await onDelete(); closeSheet(); toast('Moved to the recycle bin');
+    if (!confirm(confirmText || ('Move this to the recycle bin? Its notes and records go with it. You can restore it for 30 days.' + syncNote()))) return;
+    const to = await onDelete(); closeSheet(); toast(doneText || 'Moved to the recycle bin');
     if (to && location.hash !== to) location.hash = to; else render();
   });
   return { el, form };
@@ -11626,6 +11872,7 @@ async function readLabel(photoIds, opts = {}) {
   const ids = [].concat(photoIds), content = [];
   for (const id of ids) {
     const p = await DB.get('photos', id);
+    if (!p?.full) throw new Error(tl('A photo for this packet is not on this device, so it cannot be read here.'));
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: (await blobToDataURL(p.full)).split(',')[1] } });
   }
   content.push({ type: 'text', text: labelPrompt(ids.length) });
@@ -11653,7 +11900,7 @@ function scanSheet() {
       <div class="actions sheet-actions"><button type="submit" class="btn primary">${h(tl('Save to library'))}</button></div>
     </form>`);
   const form = $('form', el), aiBox = $('#aiBox', el);
-  const shots = [], tags = {};
+  const shots = [], tags = {}; let aiRead = false;
   const drawShots = () => {
     const box = $('#scanShot', el);
     box.innerHTML = shots.length ? `<div class="ph-grid scan-grid">${shots.map(id => `<div class="ph-c"><div class="ph-t"><img data-photo="${id}" alt="${h(tl('Packet photo'))}"><button type="button" class="ph-x" data-scanrm="${id}" aria-label="${h(tl('Remove photo'))}">${ic('x')}</button></div>${photoLabelSelect(id, tags[id], 'both', true)}</div>`).join('')}</div>` : `<p class="muted">${h(tl('Photograph the side of the packet or label that shows the name and batch.'))}</p>`;
@@ -11672,15 +11919,15 @@ function scanSheet() {
   form.elements.name.addEventListener('input', updateMatch);
   const fill = (o, onlyEmpty = false) => {
     const had = form.elements.species.value.trim();
-    const vals = { name: o.name, kind: o.kind === 'animal' ? 'animal' : 'plant', group: o.group, species: o.species, origin: o.origin, batch: o.batch, year: o.year, bestBefore: /^\d{4}-\d{2}/.test(o.bestBefore || '') ? o.bestBefore.slice(0, 7) : '', notes: o.notes };
+    const vals = { name: o.name, kind: o.kind === 'animal' ? 'animal' : 'plant', group: o.group, species: o.species, origin: o.origin, batch: o.batch, year: o.year, bestBefore: /^\d{4}-\d{2}/.test(o.bestBefore || '') ? String(o.bestBefore).slice(0, 7) : '', notes: o.notes };
     for (const [k, v] of Object.entries(vals)) if (v && String(v).trim() && (!onlyEmpty || !form.elements[k].value.trim())) form.elements[k].value = String(v).trim();
-    if (!onlyEmpty || !had) form.elements.speciesVerified.checked = !!o.speciesPrinted && !!o.species;
+    if (!onlyEmpty || !had) form.elements.speciesVerified.checked = o.speciesPrinted === true && !!o.species;
     updateMatch();
   };
   const manualBox = () => `<div class="manual"><b>${h(tl('Fill this in with your Claude or ChatGPT app'))}</b><ol><li>${h(tl('Copy the instructions.'))}</li><li>${h(tl('Start a chat in Claude or ChatGPT, attach the same photo or photos and paste.'))}</li><li>${h(tl('Copy the whole reply and paste it below.'))}</li></ol><button type="button" class="btn" data-copyprompt>${h(tl('Copy instructions'))}</button><textarea rows="4" placeholder="${h(tl('Paste the reply here'))}" data-paste aria-label="${h(tl('Paste the reply'))}"></textarea><button type="button" class="btn primary" data-fill>${h(tl('Fill in the form'))}</button></div>`;
   el.addEventListener('click', async e => {
     if (e.target.closest('[data-copyprompt]')) { toast((await copyText(labelPrompt(shots.length))) ? 'Instructions copied' : 'Copy failed. Select and copy by hand'); return; }
-    if (e.target.closest('[data-fill]')) { try { fill(parseJSON($('[data-paste]', el).value)); toast('Form filled in. Check it, then save'); } catch (err) { toast(err.message); } return; }
+    if (e.target.closest('[data-fill]')) { try { fill(parseJSON($('[data-paste]', el).value)); aiRead = true; toast('Form filled in. Check it, then save'); } catch (err) { toast(err.message); } return; }
     const rm = e.target.closest('[data-scanrm]');
     if (rm) { const k = shots.indexOf(rm.dataset.scanrm); if (k >= 0) { shots.splice(k, 1); delete tags[rm.dataset.scanrm]; drawShots(); if (mode === 'manual' && shots.length && !aiAuto()) aiBox.innerHTML = manualBox(); } return; }
     const b = e.target.closest('[data-scan]'); if (!b || shots.length >= 2) return;
@@ -11701,7 +11948,7 @@ function scanSheet() {
     try {
       const r = await readLabel([...shots], { provider, onRetry: n => { if (token === readToken) aiBox.innerHTML = aiWaitHTML(`${who} is busy, trying again (${n} of 2)…`, 'aiCancel'); $('#aiCancel', el)?.addEventListener('click', () => { readToken++; if (saveBtn) saveBtn.disabled = false; aiBox.innerHTML = `<div class="notice">${h(tl('Stopped. Fill in the details below.'))}</div>`; }); } });
       if (token !== readToken) return;
-      fill(r, onlyEmpty); aiBox.innerHTML = `<div class="notice">${onlyEmpty ? h(tl('Added what was on the back, and kept what you already had. Check the details, then save.')) : h(tl('Filled in from the photo. Check the details, then save.'))}</div>`;
+      fill(r, onlyEmpty); aiRead = true; aiBox.innerHTML = `<div class="notice">${onlyEmpty ? h(tl('Added what was on the back, and kept what you already had. Check the details, then save.')) : h(tl('Filled in from the photo. Check the details, then save.'))}</div>`;
     } catch (err) {
       if (token !== readToken) return;
       const alt = otherProvider(err.provider);
@@ -11722,7 +11969,7 @@ function scanSheet() {
     if (!s) s = { id: uid(), type: 'strain', name: d.name, kind: d.kind, group: d.group, species: d.species, speciesVerified: d.speciesVerified, hybrid: /\bf1\b|\bhybrid\b/i.test(d.name + ' ' + (d.notes || '')), origin: d.origin, description: '', photoIds: [] };
     else { s.group ||= d.group; s.species ||= d.species; if (d.speciesVerified && spKey(d.species) === spKey(s.species)) s.speciesVerified = true; s.origin ||= d.origin; }
     await save(s);
-    await save({ id: uid(), type: 'stock', strainId: s.id, code: nextSourceCode(s.id, d.origin), received: today(), source: d.origin, batch: d.batch, year: d.year, bestBefore: d.bestBefore, quantity: d.quantity, location: d.location, status: 'active', photoIds: [...shots], ...(shots.length ? { photoTags: cleanPhotoTags(shots, tags) } : {}), notes: '' });
+    await save({ id: uid(), type: 'stock', strainId: s.id, code: nextSourceCode(s.id, d.origin), received: today(), source: d.origin, batch: d.batch, year: d.year, bestBefore: d.bestBefore, quantity: d.quantity, location: d.location, status: 'active', ...(aiRead ? { aiReviewedAt: today() } : {}), photoIds: [...shots], ...(shots.length ? { photoTags: cleanPhotoTags(shots, tags) } : {}), notes: '' });
     if (d.notes) await save({ id: uid(), type: 'note', refId: s.id, date: today(), text: `From the label: ${d.notes}`, photoIds: [] });
     closeSheet(); toast('Added to library');
     const to = '#/strain/' + s.id; if (location.hash !== to) location.hash = to; else render();
@@ -11953,7 +12200,7 @@ const ACT = {
   },
   testAI: async () => {
     busy(true);
-    try { await callAI([{ type: 'text', text: 'Reply with the single word: ready' }], 20); toast(`Connected to ${aiName()}`); }
+    try { if (!(await saveSmart())) return; await callAI([{ type: 'text', text: 'Reply with the single word: ready' }], 20); toast(`Connected to ${aiName()}`); }
     catch (e) { alert(e.message); } finally { busy(false); }
   },
   askRun: async () => {
@@ -12066,30 +12313,7 @@ function mountPage(root, parts = []) {
       } catch {}
     })();
     $('#themeSel').addEventListener('change', async e => { S.settings.theme = e.target.value; applyTheme(); await saveSettings(); });
-    const f = $('#aiForm');
-    $('#acctKeyForm')?.addEventListener('click', async e => {
-      const b = e.target.closest('[data-store]'); if (!b) return;
-      const fm = $('#acctKeyForm'), msg = $('#acctKeyMsg'); msg.textContent = tl('Looking…'); b.disabled = true;
-      try { fm.elements.code.value = await fetchStoredKey(b.dataset.store); msg.textContent = tl('Found it. Type your website password and press Use this key.'); fm.elements.pw.focus(); }
-      catch (err) { msg.textContent = err.message; }
-      b.disabled = false;
-    });
-    $('#acctKeyForm')?.addEventListener('submit', async e => {
-      e.preventDefault(); const fm = e.target, msg = $('#acctKeyMsg'); msg.textContent = '';
-      try { const r = await useAccountKey(fm.elements.code.value, fm.elements.pw.value); fm.reset(); toast(tl('Your {name} key is set up on this device', { name: r.provider === 'gemini' ? 'Gemini' : 'Claude' })); render(); }
-      catch (err) { msg.textContent = err.message; }
-    });
-    f.addEventListener('change', e => { if (e.target.name === 'ai') { $('#apiFields').hidden = e.target.value !== 'api'; $('#geminiFields').hidden = e.target.value !== 'gemini'; $('#testBtn').hidden = !['api', 'gemini'].includes(e.target.value); } });
-    f.addEventListener('submit', async e => {
-      e.preventDefault();
-      const keysBefore = KEY_FIELDS.map(k => S.settings[k] || '').join('|');
-      S.settings.ai = f.querySelector('input[name=ai]:checked')?.value || 'off';
-      S.settings.apiKey = f.elements.apiKey.value.trim();
-      S.settings.model = f.elements.model.value.trim() || DEFAULT_MODEL;
-      S.settings.geminiKey = f.elements.geminiKey.value.trim(); S.settings.geminiModel = f.elements.geminiModel.value.trim() || DEFAULT_GEMINI;
-      if (KEY_FIELDS.map(k => S.settings[k] || '').join('|') !== keysBefore) { S.settings.keysAt = Date.now(); if (S.sync?.shareKeys) scheduleSync(2000); }
-      await saveSettings(); toast('Settings saved');
-    });
+    mountSmartSettings();
   }
 }
 function applyTheme() {

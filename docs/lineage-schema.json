@@ -420,6 +420,9 @@
             },
             "propMethod": {
               "type": "string"
+            },
+            "aiReviewedAt": {
+              "type": "string"
             }
           },
           "required": [
@@ -530,6 +533,26 @@
             },
             "trayCell": {
               "type": "string"
+            },
+            "interest": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "date": {
+                    "type": "string"
+                  }
+                }
+              }
             }
           },
           "required": [

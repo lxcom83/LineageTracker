@@ -128,6 +128,7 @@ Every record has `id` and `type`. Fields not listed are ignored.
 | `notes` | string | |
 | `photoIds` | string[] | Label or packet photos. A scanned packet has up to two: the front and the back. |
 | `photoTags` | object | What each photo shows (see 4.13). Optional. |
+| `aiReviewedAt` | string | Date (YYYY-MM-DD) the label photos were read with AI, or skipped, so the packet is not offered for review again (0.33). Optional. |
 
 Older files may have a text `quantity` instead of `qty`/`unit`; Lineage Tracker
 converts it.
@@ -153,6 +154,7 @@ converts it.
 | `goalV` | string | Goal version it was selected under (set when its status becomes Selected or Kept for breeding). |
 | `ringId`, `microchip`, `regNo` | string | Optional animal identification. |
 | `cloneOf`, `propMethod` | id, string | A clone: genetically the same as the plant it was taken from. Its family line, founder percentages and inbreeding come from that plant. |
+| `interest` | object[] | Traits of interest flagged on this plant or animal (0.33): `[{ id, name, detail, date }]`. Kept apart from the log. Optional. |
 | `trayId`, `trayCell` | id, string | The seed tray and cell (such as A1) it was potted up from. |
 | `mainPhotoId`, `frame` | | See 4.12. |
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0 (additive data change: `stock.aiReviewedAt`, `individual.interest`, setting `keySource`)
+- Settings: one Smart features section (`js38.js`): Off / Claude or ChatGPT app / Automatic, then Gemini or Claude, then where the key is kept (this device, own Dropbox or Drive, website account). `settings.keySource` is `device`, `storage` or `account`. Moving the key away from own storage switches key sharing off.
+- Review with AI (`js39.js`): reads the saved label photos of a packet scanned without AI and offers the missing details. Empty fields are ticked, filled ones are not; nothing changes until Add. Sets `stock.aiReviewedAt`.
+- Traits of interest (`js40.js`): `individual.interest` = `[{ id, name, detail, date }]`, shown on the plant or animal page, a star count in lists, searchable.
+- Fix: a non-text `bestBefore` from a restored file no longer breaks Home, Due, Library or the lot page. A printed-species flag from an AI reply must be exactly true to mark a species confirmed.
+
 ## 0.32.0 (additive data change: record type `fungus`, `note.fungi`)
 - Fungi (feature `fungi`, off until turned on in Settings; `js37.js`). Record `fungus` = `{ name, form, species, speciesKey, parentId, generation, stage, stageSince, startDate, substrate, dryKg, wetKg, checkDays, notes, finished }`. Pages `#/fungi` and `#/fungus/<id>`. Log entries are ordinary notes with `note.fungi` = `{ kind: stage | flush | contam | env, ... }` and the tag `sys-fungi`. Contamination uses fixed pick-lists (looks like, stage found, likely cause, result). Efficiency = harvested fresh kg / dry substrate kg, shown as an estimate. Check reminders appear in the Due list. `readable/fungi.csv` in the backup. Species list is culinary only; any other species can be typed.
 - Fix: the "About" list in the note form keeps the current record when it is not in the list (seed trays, sessions), so saving no longer clears the link.
