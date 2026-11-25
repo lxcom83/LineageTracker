@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.35.0 (additive: `interest[].rating`)
+- Trait flags take an optional whole-number rating from 1 to 10. The trait page shows the average, lowest and highest and lists the best rated first. Values outside 1 to 10 or not whole numbers are ignored. (Includes 0.34.0, My traits, which was not released separately.)
+
+## 0.34.0 (additive data change: new record type `trait`, `interest[].traitId`)
+- My traits (`js40.js`): a shared list of traits, each `{ type: 'trait', name, description }`, flagged on plants, animals and strains through `interest[]`. Pages `#/traits` and `#/trait/<id>` list every flag. Renaming a trait renames it everywhere; deleting one removes its flags. Flags from 0.33 are linked to traits at start-up and after a restore (same names merge, ignoring case and spacing). A migrated trait gets an id made from its name, so devices that each migrate the same flag make the same record and sync does not duplicate it.
+
 ## 0.33.0 (additive data change: `stock.aiReviewedAt`, `individual.interest`, setting `keySource`)
 - Settings: one Smart features section (`js38.js`): Off / Claude or ChatGPT app / Automatic, then Gemini or Claude, then where the key is kept (this device, own Dropbox or Drive, website account). `settings.keySource` is `device`, `storage` or `account`. Moving the key away from own storage switches key sharing off.
 - Review with AI (`js39.js`): reads the saved label photos of a packet scanned without AI and offers the missing details. Empty fields are ticked, filled ones are not; nothing changes until Add. Sets `stock.aiReviewedAt`.

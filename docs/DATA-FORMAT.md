@@ -154,7 +154,7 @@ converts it.
 | `goalV` | string | Goal version it was selected under (set when its status becomes Selected or Kept for breeding). |
 | `ringId`, `microchip`, `regNo` | string | Optional animal identification. |
 | `cloneOf`, `propMethod` | id, string | A clone: genetically the same as the plant it was taken from. Its family line, founder percentages and inbreeding come from that plant. |
-| `interest` | object[] | Traits of interest flagged on this plant or animal (0.33): `[{ id, name, detail, date }]`. Kept apart from the log. Optional. |
+| `interest` | object[] | Traits flagged on this plant, animal or strain (0.33, extended 0.34): `[{ id, traitId, name, detail, date, rating }]`. `rating` is an optional whole number 1 to 10 (0.35); anything else is ignored. `traitId` points at a `trait` record; `name` is a fallback copy; `detail` is what was seen on this one. Kept apart from the log. Optional. |
 | `trayId`, `trayCell` | id, string | The seed tray and cell (such as A1) it was potted up from. |
 | `mainPhotoId`, `frame` | | See 4.12. |
 
@@ -613,6 +613,10 @@ See the README and CHANGELOG for what's coming next.
 
 Import accepts the "plan for the app" file made by LT-Planner (`format: "lt-planner-for-app"`). Its `beds` and `systems` become Places (a system becomes a hydro place with `hydro`); planned sowings and reminders are not imported yet. The friendly import format also accepts `places[].hydro` with the same fields as `place.hydro`. Beds already linked to a Place (`place` set) are skipped, and a name that already exists is left alone. At most 2000 beds and 2000 systems are read.
 
+
+### Traits (0.34)
+
+Record type `trait` (0.34): `id`, `name`, `description` (optional). A shared trait that plants, animals and strains are flagged with through `interest[].traitId`.
 
 ### Fungi (0.32)
 

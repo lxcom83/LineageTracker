@@ -750,7 +750,7 @@ function suggestedLanguage() {
   return dev !== 'en' && LT_LANGS.some(l => l[0] === dev) && (S.settings.lang || 'en') !== dev ? dev : null;
 }
 'use strict';
-const VERSION = '0.33.0';
+const VERSION = '0.35.0';
 // Growth phase: the "Made with Lineage Tracker" credit on shared pictures, captions, PDFs and pages is always on.
 // The old switch (settings.shareCredit) is hidden; flip this to read it again.
 const CREDIT_LOCKED_ON = true;
@@ -1034,6 +1034,7 @@ function title(r) {
     case 'reading': return `Gauge reading ${fmtDate(r.date)}`;
     case 'tray': return `Tray ${r.code}`;
     case 'fungus': return r.name || 'Fungus';
+    case 'trait': return r.name || 'Trait';
     case 'stock': {
       if (r.label) return r.label;
       const s = get(r.strainId); if (s) return r.code ? `${s.name}-${r.code}` : r.form && r.form !== 'seed' && typeof FORMS !== 'undefined' && FORMS[r.form] ? `${s.name} ${FORMS[r.form].unit}` : s.name;
@@ -1677,7 +1678,7 @@ async function cleanOrphanPhotos() {
 }
 function pBin() {
   const batches = binBatches();
-  const kindName = r => ({ site: 'Site', reading: 'Gauge reading', strain: 'Variety or breed', stock: 'Lot', individual: 'Tagged', project: 'Project', cross: 'Cross', note: 'Note', entry: 'Record', place: 'Place', germ: 'Germination test', reminder: 'Reminder', input: 'Input', apply: 'Input use', product: 'Product', yield: 'Harvest or product', tray: 'Seed tray', offer: 'Offer', plan: 'Season plan', logtag: 'Log tag', vgroup: 'Group' }[r.type] || 'Record');
+  const kindName = r => ({ site: 'Site', reading: 'Gauge reading', strain: 'Variety or breed', stock: 'Lot', individual: 'Tagged', project: 'Project', cross: 'Cross', note: 'Note', entry: 'Record', place: 'Place', trait: 'Trait', germ: 'Germination test', reminder: 'Reminder', input: 'Input', apply: 'Input use', product: 'Product', yield: 'Harvest or product', tray: 'Seed tray', offer: 'Offer', plan: 'Season plan', logtag: 'Log tag', vgroup: 'Group' }[r.type] || 'Record');
   return `<h1>${h(tl('Recycle bin'))}</h1><p class="muted">${h(tl('Deleted records stay here for {n} days, then are removed for good.', { n: BIN_DAYS }))}</p>
   ${batches.length ? `<ul class="list">${batches.map(b => {
     const extra = b.recs.length - 1;
@@ -5967,6 +5968,8 @@ function feedbackUrl(extra = {}) {
   return `${SITE()}/feedback.html?${q.toString()}`;
 }
 const WHATS_NEW = {
+  '0.35.0': ['Traits can now carry an optional rating from 1 to 10 on each plant, animal or strain. A trait page shows the average, lowest and highest, with the best rated first.'],
+  '0.34.0': ['My traits: keep one list of traits, each with a name and an optional description, and flag them on any plant, animal or strain. Open a trait to see everything flagged with it. Flags you made in 0.33 moved into the list automatically.'],
   '0.33.0': ['Settings: Smart features is now one simple section. Pick Off, your Claude or ChatGPT app, or Automatic, then choose where your key is kept: this device, your Dropbox or Drive, or your website account.', 'Packets scanned without AI can now be read later: open a packet and tap Review with AI, or use the notice in Library. Nothing is changed until you tick it and press Add.', 'Traits of interest: flag a trait you like on any plant or animal, kept separate from the log.'],
   '0.32.0': ['Fungi, if you want it: turn on "Fungi" in Settings, under features. Then add cultures, spawn and grow batches (blocks, bags, logs), each linked to the one it was made from, with a generation number. Log stage changes, harvests (flushes), contamination from short pick-lists, and conditions. The batch page shows how much you have harvested, an efficiency estimate if you give the dry weight, and how many of the batches made from a culture were contaminated. The app never identifies a mushroom or says what is safe to eat.', 'Fixed: saving a note about a seed tray or a scoring session without changing anything no longer clears which record it is about.'],
   '0.31.0': ['Hydro systems are now Places. When you add or edit a place, tick "This is a hydro system" and choose NFT, deep water culture, Kratky, ebb and flow, Dutch buckets, drip, tower, wick pots, media bed or reservoir only.','A hydro place has its own log: readings (EC, pH, water temperature), reservoir changes, top-ups, pump and air checks, harvest weights and problems. A small chart shows how your readings changed, and the entries also show in the Log.','Set how often the reservoir needs changing and it appears in your Due list.','Import a plan file from LT-Planner (Import, then pick the file) and its beds and hydro systems arrive as Places. The app only keeps your records and reminds you; it never says what is safe.'],
@@ -10929,43 +10932,136 @@ Object.assign(ACT_GROUPS, {
   reviewLot: el => reviewLotSheet(el.dataset.id, !!el.dataset.q),
 });
 
-/* ---------- Traits of interest (flagged on a plant or animal, kept out of the log) ----------
-   Stored on the record as i.interest = [{ id, name, detail, date }]. Restore does not sanitise, so everything is read through interestOf(). */
-function interestOf(i) {
-  const a = Array.isArray(i?.interest) ? i.interest : [];
+/* ---------- Traits: one shared list, flagged on plants, animals and strains ----------
+   A trait is a record { type:'trait', name, description } defined once.
+   A flag lives on the plant, animal or strain as i.interest = [{ id, traitId, name, detail, date }]:
+   `detail` is what was seen on that one, `name` is a fallback copy so a flag never loses its words.
+   Restore does not sanitise, so everything is read through interestOf() and traitList(). */
+const tkey = s => String(s == null ? '' : s).toLowerCase().replace(/\s+/g, ' ').trim();
+const traitList = () => all('trait').filter(t => t && typeof t.name === 'string' && t.name.trim()).sort((a, b) => a.name.localeCompare(b.name));
+const FLAGGED = ['individual', 'strain'];
+/* The id comes from the name, so two devices that each migrate the same flag make the very same record and sync merges them */
+function traitIdFor(name) { let a = 5381, b = 52711; const s = tkey(name); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = ((a * 33) ^ c) >>> 0; b = ((b * 31) + c) >>> 0; } return 'tr_' + a.toString(36) + b.toString(36); }
+const ratingOf = v => { const n = typeof v === 'number' || (typeof v === 'string' && /^\s*\d+(\.0+)?\s*$/.test(v)) ? Number(v) : NaN; return Number.isInteger(n) && n >= 1 && n <= 10 ? n : null; };
+const flagData = x => ({ id: x.id, traitId: x.traitId, name: x.name, detail: x.detail, date: x.date, ...(x.rating ? { rating: x.rating } : {}) });
+function interestOf(r) {
+  const a = Array.isArray(r?.interest) ? r.interest : [];
   const s = v => (typeof v === 'string' || typeof v === 'number' ? String(v) : '');
-  return a.map((x, n) => (x && typeof x === 'object' ? { id: s(x.id) || 'n' + n, name: s(x.name).slice(0, 120), detail: s(x.detail).slice(0, 600), date: s(x.date).slice(0, 10) } : null)).filter(x => x && x.name);
+  return a.map((x, n) => {
+    if (!x || typeof x !== 'object') return null;
+    const tr = get(s(x.traitId)), live = tr && tr.type === 'trait' && typeof tr.name === 'string' && tr.name.trim() ? tr : null;
+    return { id: s(x.id) || 'n' + n, traitId: live ? live.id : '', name: (live ? live.name : s(x.name)).slice(0, 120), desc: live ? s(live.description).slice(0, 600) : '', detail: s(x.detail).slice(0, 600), date: s(x.date).slice(0, 10), rating: ratingOf(x.rating) };
+  }).filter(x => x && x.name);
 }
-const interestNames = () => [...new Set(all('individual').flatMap(i => interestOf(i).map(x => x.name)))].sort((a, b) => a.localeCompare(b)).slice(0, 80);
-function interestHTML(i) {
-  if (WS.cur.readOnly && !interestOf(i).length) return '';
-  const list = interestOf(i);
-  return sec('Traits of interest', list.length || null, `${list.length ? `<ul class="list">${list.map(x => `<li class="row"><span class="main"><span class="s wrap"><b>${h(x.name)}</b>${x.detail ? `, ${h(x.detail)}` : ''}${x.date ? ` <span class="muted">${h(x.date)}</span>` : ''}</span></span>${WS.cur.readOnly ? '' : `<button type="button" class="btn sm" style="min-height:44px" data-act="editInterest" data-id="${h(i.id)}" data-tid="${h(x.id)}">${h(tl('Edit'))}</button>`}</li>`).join('')}</ul>` : `<p class="muted">${h(tl('Flag a trait you like here, such as early fruit, a colour or good vigour, so it is not lost in the log.'))}</p>`}
-    ${WS.cur.readOnly ? '' : `<p><button type="button" class="btn" data-act="addInterest" data-id="${h(i.id)}">${ic('plus')}${h(tl('Flag a trait'))}</button></p>`}`);
+/* Give every flag from 0.33 a place in the shared list. Runs at start-up; safe to repeat. */
+function migrateTraits() {
+  if (WS.cur.readOnly) return [];
+  const changed = new Set(), byName = new Map(traitList().map(t => [tkey(t.name), t]));
+  for (const r of [...S.recs.values()]) {
+    if (!FLAGGED.includes(r.type) || !Array.isArray(r.interest)) continue;
+    let dirty = false;
+    r.interest.forEach((x, n) => {
+      if (!x || typeof x !== 'object' || (typeof x.name !== 'string' && typeof x.name !== 'number') || !String(x.name).trim()) return;
+      if (typeof x.id !== 'string' || !x.id) { x.id = uid(); dirty = true; }
+      const cur = get(String(x.traitId || ''));
+      if (cur && cur.type === 'trait') return;
+      let t = byName.get(tkey(x.name));
+      if (!t) { const want = traitIdFor(x.name), old = S.recs.get(want); if (old && !(old.type === 'trait' && tkey(old.name) === tkey(x.name))) { /* same id, different thing: leave this flag as plain text */ return; } if (old && old.type === 'trait') { x.traitId = old.id; dirty = true; return; } const now = Date.now(); t = { id: want, type: 'trait', name: String(x.name).trim().slice(0, 120), description: '', createdAt: now, updatedAt: now }; S.recs.set(t.id, t); byName.set(tkey(t.name), t); changed.add(t); }
+      x.traitId = t.id; dirty = true;
+    });
+    if (dirty) changed.add(r);
+  }
+  if (changed.size) invalidateCaches();
+  return [...changed];
+}
+const flaggedWith = traitId => [...S.recs.values()].filter(r => FLAGGED.includes(r.type) && !r.deletedAt && interestOf(r).some(x => x.traitId === traitId));
+const flagRow = r => `<li class="row"><a class="main" href="#/${r.type === 'strain' ? 'strain' : 'ind'}/${h(r.id)}"><span class="t">${h(title(r))}</span></a></li>`;
+
+function interestHTML(r) {
+  if (WS.cur.readOnly && !interestOf(r).length) return '';
+  const list = interestOf(r);
+  return sec('Traits of interest', list.length || null, `${list.length ? `<ul class="list">${list.map(x => `<li class="row"><span class="main"><span class="s wrap">${x.traitId ? `<a href="#/trait/${h(x.traitId)}"><b>${h(x.name)}</b></a>` : `<b>${h(x.name)}</b>`}${x.rating ? ` <span class="chip">${x.rating}/10</span>` : ''}${x.detail ? `, ${h(x.detail)}` : ''}${x.date ? ` <span class="muted">${h(x.date)}</span>` : ''}${x.desc ? `<br><span class="muted">${h(x.desc)}</span>` : ''}</span></span>${WS.cur.readOnly ? '' : `<button type="button" class="btn sm" style="min-height:44px" data-act="editInterest" data-id="${h(r.id)}" data-tid="${h(x.id)}">${h(tl('Edit'))}</button>`}</li>`).join('')}</ul>` : `<p class="muted">${h(tl('Flag a trait you like, such as early fruit, a colour or good vigour, so it is not lost in the log.'))}</p>`}
+    <p class="actions tight">${WS.cur.readOnly ? '' : `<button type="button" class="btn" data-act="addInterest" data-id="${h(r.id)}">${ic('plus')}${h(tl('Flag a trait'))}</button>`}<a class="btn" style="min-height:44px" href="#/traits">${h(tl('View traits'))}</a></p>`);
 }
 function interestSheet(recId, tid) {
-  const r = get(recId); if (!r) return;
+  const r = get(recId); if (!r || !FLAGGED.includes(r.type)) return;
   const cur = tid ? interestOf(r).find(x => x.id === tid) : null;
+  const traits = traitList();
   formSheet(cur ? 'Edit trait' : 'Flag a trait', `
-    <label class="fld"><span>${h(tl('Trait'))}</span><input name="name" list="intNames" value="${h(cur?.name || '')}" placeholder="${h(tl('e.g. early fruit, deep colour, mildew resistance'))}" autocomplete="off"><datalist id="intNames">${interestNames().map(n => `<option value="${h(n)}">`).join('')}</datalist></label>
-    ${F.area('detail', 'What you saw (optional)', cur?.detail || '', '', 3)}
+    ${interestOf(r).length ? `<p class="hint">${h(tl('Already flagged on this one'))}: ${interestOf(r).map(x => `<b>${h(x.name)}</b>${x.rating ? ` ${x.rating}/10` : ''}`).join(', ')}</p>` : ''}
+    ${F.select('traitId', 'Trait', cur?.traitId || '', [['', traits.length ? 'A new trait (name it below)' : 'A new trait'], ...traits.map(t => [t.id, t.name])])}
+    <div id="tNew">
+      <label class="fld"><span>${h(tl('New trait name'))}</span><input name="newName" placeholder="${h(tl('e.g. early fruit, deep colour, mildew resistance'))}" autocomplete="off"></label>
+      ${F.area('newDesc', 'Description of the trait (optional, kept for every plant)', '', '', 2)}
+    </div>
+    ${F.select('rating', 'Rating out of 10 (optional)', cur?.rating ? String(cur.rating) : '', [['', 'No rating'], ...Array.from({ length: 10 }, (_, n) => [String(n + 1), n + 1 + (n === 0 ? ' (poor)' : n === 9 ? ' (outstanding)' : '')])])}
+    ${F.area('detail', 'What you saw on this one (optional)', cur?.detail || '', '', 3)}
     ${F.date('date', 'Date', cur?.date || today())}`, {
     onSave: async d => {
-      const name = String(d.name || '').trim(); if (!name) throw new Error(tl('Type the trait first'));
       const rec = get(recId); if (!rec) return;
-      const list = interestOf(rec);
-      const item = { id: cur?.id || uid(), name, detail: typeof d.detail === 'string' ? d.detail.trim() : '', date: d.date || today() };
+      let t = d.traitId ? get(d.traitId) : null;
+      if (!t || t.type !== 'trait') {
+        const name = String(d.newName || '').trim().slice(0, 120); if (!name) throw new Error(tl('Pick a trait or type a new name'));
+        t = traitList().find(x => tkey(x.name) === tkey(name)) || await save({ id: (S.recs.has(traitIdFor(name)) ? uid() : traitIdFor(name)), type: 'trait', name, description: String(d.newDesc || '').trim().slice(0, 600) });
+      }
+      const list = interestOf(rec).map(flagData);
+      if (list.some(x => x.traitId === t.id && x.id !== cur?.id)) throw new Error(tl('This one already has that trait. Edit the existing flag instead.'));
+      const item = { id: cur?.id || uid(), traitId: t.id, name: t.name, detail: typeof d.detail === 'string' ? d.detail.trim() : '', date: d.date || today(), ...(ratingOf(d.rating) ? { rating: ratingOf(d.rating) } : {}) };
       const k = list.findIndex(x => x.id === item.id);
       if (k >= 0) list[k] = item; else list.push(item);
       rec.interest = list; await save(rec); closeSheet(); toast(tl('Saved')); render();
     },
-    confirmText: tl('Remove this trait from the list? This cannot be undone. The plant and its log stay.'), doneText: tl('Trait removed'),
-    ...(cur ? { onDelete: async () => { const rec = get(recId); if (rec) { rec.interest = interestOf(rec).filter(x => x.id !== cur.id); await save(rec); } } } : {}),
+    confirmText: tl('Remove this flag? The trait stays in your list and the plant keeps its log.'), doneText: tl('Flag removed'),
+    ...(cur ? { onDelete: async () => { const rec = get(recId); if (rec) { rec.interest = interestOf(rec).filter(x => x.id !== cur.id).map(flagData); await save(rec); } } } : {}),
   });
+  const el = $('.sheet'), sel = el?.querySelector('[name=traitId]');
+  if (sel) { const sync = () => { const n = el.querySelector('#tNew'); if (n) n.hidden = !!sel.value; }; sel.addEventListener('change', sync); sync(); }
+}
+function traitSheet(id) {
+  const t = id ? get(id) : null; if (id && (!t || t.type !== 'trait')) return;
+  formSheet(t ? 'Edit trait' : 'New trait', `
+    <label class="fld"><span>${h(tl('Name'))}</span><input name="name" value="${h(t?.name || '')}" autocomplete="off"></label>
+    ${F.area('description', 'Description (optional)', t?.description || '', '', 3)}`, {
+    onSave: async d => {
+      const name = String(d.name || '').trim().slice(0, 120); if (!name) throw new Error(tl('Type a name first'));
+      if (traitList().some(x => x.id !== id && tkey(x.name) === tkey(name))) throw new Error(tl('You already have a trait with that name'));
+      const rec = t ? get(id) : { id: uid(), type: 'trait' };
+      rec.name = name; rec.description = String(d.description || '').trim().slice(0, 600); await save(rec); closeSheet(); toast(tl('Saved')); if (!t) location.hash = '#/trait/' + rec.id; else render();
+    },
+    confirmText: t ? tl('Remove this trait? It is taken off {n}. You can bring the trait itself back from the recycle bin, but not its flags.', { n: tlp(flaggedWith(id).length, 'plant or strain', 'plants and strains') }) : '', doneText: tl('Trait removed'),
+    ...(t ? { onDelete: async () => {
+      for (const r of flaggedWith(id)) { r.interest = interestOf(r).filter(x => x.traitId !== id).map(flagData); await save(r); }
+      await removeRec(id); location.hash = '#/traits';
+    } } : {}),
+  });
+}
+function pTraits() {
+  const ts = traitList();
+  return `<div class="page-head"><h1>${h(tl('My traits'))}</h1>${WS.cur.readOnly ? '' : `<button class="btn tagc" data-act="newTrait">${ic('plus')}${h(tl('Add'))}</button>`}</div>
+  <p class="muted">${h(tl('Traits you want to keep an eye on. Define one here, or while flagging it, then flag it on any plant, animal or strain.'))}</p>
+  ${ts.length ? `<ul class="list">${ts.map(t => { const n = flaggedWith(t.id).length; return `<li class="row"><a class="main" href="#/trait/${h(t.id)}"><span class="t">${h(t.name)}</span>${t.description ? `<span class="s wrap muted">${h(t.description)}</span>` : ''}</a><span class="chip">${h(tlp(n, 'flag', 'flags'))}</span></li>`; }).join('')}</ul>` : emptyBox('No traits yet.', 'newTrait', 'Add a trait')}`;
+}
+function pTrait(id) {
+  const t = get(id); if (!t || t.type !== 'trait') return notFound();
+  const rateOf = r => interestOf(r).find(y => y.traitId === id)?.rating || 0;
+  const rs = flaggedWith(id).sort((a, b) => rateOf(b) - rateOf(a) || String(title(a)).localeCompare(String(title(b))));
+  const rated = rs.map(rateOf).filter(Boolean), avg = rated.length ? Math.round(rated.reduce((a, b) => a + b, 0) / rated.length * 10) / 10 : null;
+  const inds = rs.filter(r => r.type === 'individual'), strs = rs.filter(r => r.type === 'strain');
+  const sub = r => { const x = interestOf(r).find(y => y.traitId === id); return x && (x.rating || x.detail || x.date) ? `<span class="s wrap muted">${x.rating ? `${x.rating}/10` : ''}${x.rating && (x.detail || x.date) ? ', ' : ''}${h(x.detail)}${x.detail && x.date ? ', ' : ''}${h(x.date)}</span>` : ''; };
+  const row = r => `<li class="row"><a class="main" href="#/${r.type === 'strain' ? 'strain' : 'ind'}/${h(r.id)}"><span class="t">${h(title(r))}</span>${sub(r)}</a></li>`;
+  return `<div class="page-head"><h1>${h(t.name)}</h1>${WS.cur.readOnly ? '' : `<button class="btn" style="min-height:44px" data-act="editTrait" data-id="${h(id)}">${h(tl('Edit'))}</button>`}</div>
+  ${t.description ? `<p>${h(t.description)}</p>` : `<p class="muted">${h(tl('No description yet.'))}</p>`}
+  ${avg !== null ? `<p><b>${h(tl('Average rating'))}: ${typeof fmtNum === 'function' ? fmtNum(avg) : avg}/10</b> <span class="muted">${h(tl('from {n}', { n: tlp(rated.length, 'rating', 'ratings') }))}, ${h(tl('lowest {a}, highest {b}', { a: Math.min(...rated), b: Math.max(...rated) }))}</span></p>` : ''}
+  ${strs.length ? sec('Varieties and breeds', strs.length, `<ul class="list">${strs.map(row).join('')}</ul>`) : ''}
+  ${inds.length ? sec('Plants and animals', inds.length, `<ul class="list">${inds.map(row).join('')}</ul>`) : ''}
+  ${rs.length ? '' : `<p class="muted">${h(tl('Nothing is flagged with this trait yet. Open a plant, animal or strain and tap Flag a trait.'))}</p>`}
+  <p><a class="btn" style="min-height:44px" href="#/traits">${h(tl('All my traits'))}</a></p>`;
 }
 Object.assign(ACT_GROUPS, {
   addInterest: el => interestSheet(el.dataset.id),
   editInterest: el => interestSheet(el.dataset.id, el.dataset.tid),
+  newTrait: () => traitSheet(),
+  editTrait: el => traitSheet(el.dataset.id),
 });
 /* v0.25: translation framework, screens and actions (language picker, page frame words) */
 function languageSettingsHTML() {
@@ -11146,6 +11242,7 @@ function pStrain(id) {
   ${s.description ? `<p class="prose">${h(s.description)}</p>` : ''}
   ${on('guidance') ? guideHTML(s) : (isHybrid(s) ? '<div class="notice warn">F1 hybrid: seed saved from this won\'t grow true to type.</div>' : '')}
   <div class="actions"><button class="btn primary" data-act="note" data-ref="${id}">${ic('note')}${h(tl('Add note'))}</button><button class="btn" data-act="quickPhoto" data-ref="${id}">${ic('camera')}${h(tl('Photo'))}</button><button class="btn" data-act="newLot" data-preset="${pre({ strainId: id, source: s.origin || '' })}">${ic('plus')}${h(word('lot').replace(/^./, c => c.toUpperCase()))}</button><button class="btn" data-act="newInd" data-preset="${pre({ strainId: id })}">${ic('tag')}${h(s.kind === 'animal' ? tl('Add an animal') : tl('Add a plant'))}</button>${on('share') ? `<button class="btn" data-act="friendShare" data-id="${id}">${ic('share')}${h(tl('Share'))}</button>` : ''}${on('workspaces') ? `<button class="btn" data-act="wsCopy" data-id="${id}">${h(tl('Copy to…'))}</button>` : ''}<button class="btn" data-act="addToList" data-id="${id}">${ic('log')}${h(tl('Add to list'))}</button><button class="btn" data-act="editStrain" data-id="${id}">${h(tl('Edit'))}</button><button class="btn" data-act="mergeStrain" data-id="${id}">${h(tl('Merge into…'))}</button></div>
+  ${interestHTML(s)}
   ${sec('Notes', notes.length, (notes.length ? logList(notes) : `<p class="muted">${h(tl('Nothing logged yet. Notes here build into a running history of how {name} behaves for you, season after season.', { name: s.name }))}</p>`) + `<p><a href="#/log?about=${id}">${h(kindOf(s) === 'animal' ? tl('See all in Log, including its animals and stock') : tl('See all in Log, including its plants and packets'))}</a></p>${sharePhotosBtn(id)}`)}
   ${sec(w.lots, lots.length, lots.length ? `<ul class="list">${lots.map(lotRow).join('')}</ul>` : `<p class="muted">${h(tl('No lots recorded.'))}</p>`)}
   ${sourcesCompareHTML(s)}
@@ -12075,6 +12172,7 @@ async function doImport(file, replace) {
   }
   await DB.putMany('records', put);
   put.forEach(r => S.recs.set(r.id, r)); invalidateCaches();
+  { const m = migrateTraits(); if (m.length) await DB.putMany('records', m); }
   return [`${added} added`, `${updated} updated`, same && `${same} already up to date`, kept && `${kept} kept because this device's copy is newer`, photos && `${photos} photo${photos === 1 ? '' : 's'}`].filter(Boolean).join(', ');
 }
 async function undoRestore() {
@@ -12227,7 +12325,7 @@ document.addEventListener('keydown', e => {
 });
 
 /* ---------- Router ---------- */
-const PAGES = { '': pHome, library: pLibrary, strain: pStrain, lot: pLot, tagged: pTagged, ind: pInd, projects: pProjects, project: pProject, bplan: pBplan, cross: pCross, log: pLog, tags: pTags, groups: pGroups, crosses: pCrosses, ask: pAsk, settings: pSettings, bin: pBin, place: pPlace, due: pDue, tree: pTree, goal: pGoal, weather: pWeather, site: pSite, import: pImport, check: pCheck, plan: pPlan, labels: pLabels, planner: pPlanner, session: pSession, offers: pOffers, tray: pTray, trays: pTrays, fungi: pFungi, fungus: pFungus, input: pInput, farm: pFarm, products: pProducts, product: pProduct, genetics: pGenetics, lists: pLists, list: pList, received: pReceived, trial: pTrial, conflicts: pConflicts, hatch: pHatch };
+const PAGES = { '': pHome, library: pLibrary, strain: pStrain, lot: pLot, tagged: pTagged, ind: pInd, projects: pProjects, project: pProject, bplan: pBplan, cross: pCross, log: pLog, tags: pTags, groups: pGroups, crosses: pCrosses, ask: pAsk, settings: pSettings, bin: pBin, place: pPlace, due: pDue, tree: pTree, goal: pGoal, weather: pWeather, site: pSite, import: pImport, check: pCheck, plan: pPlan, labels: pLabels, planner: pPlanner, session: pSession, offers: pOffers, tray: pTray, trays: pTrays, fungi: pFungi, fungus: pFungus, traits: pTraits, trait: pTrait, input: pInput, farm: pFarm, products: pProducts, product: pProduct, genetics: pGenetics, lists: pLists, list: pList, received: pReceived, trial: pTrial, conflicts: pConflicts, hatch: pHatch };
 const TAB_OF = { tags: '', groups: 'library', crosses: 'projects', '': 'home', library: 'library', strain: 'library', lot: 'library', place: 'library', tagged: 'tagged', ind: 'tagged', projects: 'projects', project: 'projects', bplan: 'projects', cross: 'projects', tree: 'projects', due: 'home', goal: 'projects', weather: 'home', site: 'home', import: 'home', check: 'home', plan: 'plan', labels: 'library', planner: 'projects', session: 'projects', offers: 'home', tray: 'tagged', trays: 'tagged', fungi: 'library', fungus: 'library', input: 'library', farm: '', products: 'library', product: 'library', genetics: 'projects', lists: '', list: '', received: '', trial: '', conflicts: '', hatch: 'projects' };
 function parseHash() {
   const raw = location.hash.replace(/^#\/?/, '');
@@ -12343,7 +12441,7 @@ async function init() {
   { const li = await DB.get('meta', 'lastImport'); if (li) { const { key, ...rest } = li; S.lastImport = rest; } }
   const migrate = [];
   for (const r of S.recs.values()) if (r.type === 'stock' && r.qty == null && r.quantity) { const q = parseQty(r.quantity); if (q) { r.qty = q.qty; r.unit = r.unit || q.unit; delete r.quantity; migrate.push(r); } }
-  migrate.push(...migrateGoals());
+  migrate.push(...migrateGoals(), ...migrateTraits());
   if (!S.settings.setupDone && liveCount()) { S.settings.setupDone = true; S.settings.level = S.settings.level || 'breeder'; S.settings.keeps = S.settings.keeps || 'both'; await saveSettings(); }
   if (migrate.length) await DB.putMany('records', migrate);
   await setLanguage(wantedLanguage()); applyShellText();
