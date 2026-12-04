@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.36.0 (sync file gains `prefs`; settings gain `prefsAt`, `prefsSig`; sync gains `sharePrefs`)
+- Same settings on every device (`js6.js`): with sync on, app-wide settings (mode `level`, `features`, `keeps`, `other`, units, season start, currency, cross code pattern, germination limits, breeder and seller details, postage, reserve bags, photo prompt, weather off, list grouping, custom genes, saved containers, share styles) travel in the sync copy as `prefs: { at, by, v }`. Last change wins; a newly connected device takes the synced settings first. On the first run after updating, the device showing more of the app starts slightly ahead so nothing disappears. Pulled values are checked field by field. Theme, device name, pauses, AI keys and the label designer layout stay per device. On a device using a partner club version, mode and what is kept stay with that device. Each device takes its starting stamp at start-up, so the first real change after updating counts as a real change. Switch: Sync settings, Same settings on all my devices (on by default).
+
 ## 0.35.0 (additive: `interest[].rating`)
 - Trait flags take an optional whole-number rating from 1 to 10. The trait page shows the average, lowest and highest and lists the best rated first. Values outside 1 to 10 or not whole numbers are ignored. (Includes 0.34.0, My traits, which was not released separately.)
 

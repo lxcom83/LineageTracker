@@ -750,7 +750,7 @@ function suggestedLanguage() {
   return dev !== 'en' && LT_LANGS.some(l => l[0] === dev) && (S.settings.lang || 'en') !== dev ? dev : null;
 }
 'use strict';
-const VERSION = '0.35.0';
+const VERSION = '0.36.0';
 // Growth phase: the "Made with Lineage Tracker" credit on shared pictures, captions, PDFs and pages is always on.
 // The old switch (settings.shareCredit) is hidden; flip this to read it again.
 const CREDIT_LOCKED_ON = true;
@@ -912,7 +912,7 @@ async function removeRec(id) {
   invalidateCaches();
   return changed.length;
 }
-async function saveSettings() { await DB.mainPut('meta', { ...S.settings, key: 'settings' }); }
+async function saveSettings() { if (typeof prefsStamp === 'function') prefsStamp(); await DB.mainPut('meta', { ...S.settings, key: 'settings' }); }
 /* Units: everything is stored metric; this only changes what's shown and typed */
 const imperial = () => S.settings.units === 'imperial';
 const tU = () => (imperial() ? '°F' : '°C');
@@ -2806,6 +2806,74 @@ async function setKeySharing(on) {
   await saveSync(); SYNC.keysWaiting = false;
   syncNow({ interactive: true }); return true;
 }
+/* ---------- Same settings on every device ----------
+   With sync on, the settings that describe how you use the app travel in the sync copy, so a phone and a tablet show the same mode,
+   feature switches, units and details. Screen things (light or dark look, device name), pauses and keys stay on each device.
+   Last change wins. A device that has only just been connected takes the settings already in the synced copy first. */
+const SHARED_PREFS = {
+  level: v => (['garden', 'saver', 'breeder'].includes(v) ? v : undefined),
+  keeps: v => (['plants', 'animals', 'both', 'none'].includes(v) ? v : undefined),
+  other: v => (typeof v === 'boolean' ? v : undefined),
+  features: v => { if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined; const o = {}; for (const [k, b] of Object.entries(v)) if (Object.prototype.hasOwnProperty.call(FEATURES, k) && typeof b === 'boolean') o[k] = b; return o; },
+  units: v => (['metric', 'imperial'].includes(v) ? v : undefined),
+  seasonStart: v => (v === '' || v == null ? undefined : Number.isInteger(+v) && +v >= 1 && +v <= 12 ? +v : undefined),
+  currency: v => (typeof v === 'string' && v.length <= 8 ? v : undefined),
+  crossFormat: v => (typeof v === 'string' && v.length <= 60 ? v : undefined),
+  germThreshold: v => (Number.isFinite(+v) && +v >= 0 && +v <= 100 ? +v : undefined),
+  germRetestMonths: v => (Number.isFinite(+v) && +v >= 0 && +v <= 120 ? +v : undefined),
+  breederName: v => (typeof v === 'string' ? v.slice(0, 120) : undefined),
+  sellerName: v => (typeof v === 'string' ? v.slice(0, 120) : undefined),
+  sellerContact: v => (typeof v === 'string' ? v.slice(0, 300) : undefined),
+  sellerArea: v => (typeof v === 'string' ? v.slice(0, 120) : undefined),
+  postsTo: v => (typeof v === 'string' ? v.slice(0, 200) : undefined),
+  postage: v => (typeof v === 'string' || Number.isFinite(v) ? v : undefined),
+  postageExtra: v => (typeof v === 'string' || Number.isFinite(v) ? v : undefined),
+  reserveBags: v => (Number.isInteger(+v) && +v >= 0 && +v <= 999 ? +v : undefined),
+  askPhotoLabel: v => (typeof v === 'boolean' ? v : undefined),
+  wxOff: v => (typeof v === 'boolean' ? v : undefined),
+  groupPlants: v => (typeof v === 'string' && v.length <= 20 ? v : undefined),
+  groupLibrary: v => (typeof v === 'string' && v.length <= 20 ? v : undefined),
+  customGenes: v => {
+    if (!Array.isArray(v)) return undefined;
+    const st = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
+    return v.filter(g => g && typeof g === 'object' && typeof g.name === 'string' && g.name.trim() && Array.isArray(g.a) && typeof g.a[0] === 'string' && typeof g.a[1] === 'string' && g.a[0].trim() && g.a[1].trim())
+      .slice(0, 200).map(g => ({ id: /^[A-Za-z0-9_-]{1,40}$/.test(String(g.id || '')) ? String(g.id) : 'cg' + uid(), name: st(g.name, 80), a: [st(g.a[0], 12).trim(), st(g.a[1], 12).trim()], dom: st(g.dom, 80) || st(g.a[0], 12).trim(), rec: st(g.rec, 80) || st(g.a[1], 12).trim(), het: st(g.het, 80), mode: ['dominant', 'incomplete'].includes(g.mode) ? g.mode : 'dominant', link: ['auto', 'x', 'z'].includes(g.link) ? g.link : 'auto' }));
+  },
+  containers: v => (Array.isArray(v) ? v.filter(c => c && typeof c === 'object' && typeof c.name === 'string' && +c.l > 0).slice(0, 8) : undefined),
+  shareStyles: v => (Array.isArray(v) ? v.filter(s => s && typeof s === 'object' && typeof s.id === 'string').slice(0, 20) : undefined),
+  shareBrand: v => (typeof v === 'string' && v.length <= 20 ? v : undefined),
+  shareTemplate: v => (typeof v === 'string' && v.length <= 2000 ? v : undefined),
+  shareCredit: v => (typeof v === 'string' || typeof v === 'boolean' ? v : undefined),
+};
+/* On a device using a partner club's version, the club sets the mode and what is kept, so those stay on that device both ways */
+const PARTNER_OWN = ['level', 'keeps', 'other'];
+const prefsKeys = () => Object.keys(SHARED_PREFS).filter(k => !(typeof partner === 'function' && partner() && PARTNER_OWN.includes(k)));
+const prefsPick = () => { const o = {}; for (const k of prefsKeys()) if (S.settings[k] !== undefined) o[k] = S.settings[k]; return o; };
+const prefsSharing = () => !!S.sync?.enabled && S.sync.sharePrefs !== false;
+/* called by saveSettings: a real change to a shared setting gets a fresh time, so it wins on the next sync */
+function prefsStamp() {
+  const sig = JSON.stringify(prefsPick());
+  if (sig === S.settings.prefsSig) return;
+  const first = S.settings.prefsSig === undefined;
+  S.settings.prefsSig = sig;
+  /* First run after the update: no real time yet. The device showing more of the app gets a slightly higher starting number,
+     so when two devices disagree the fuller set wins and nothing disappears. Any real change later beats it. */
+  if (first && !S.settings.prefsAt) S.settings.prefsAt = (({ garden: 1, saver: 2, breeder: 3 }[S.settings.level] || 3) * 1000) + Object.keys(FEATURES).filter(k => on(k)).length;
+  if (!first && !SYNC.applyingPrefs) { S.settings.prefsAt = Date.now(); if (prefsSharing()) scheduleSync(3000); }
+}
+function prefsPayload() { return S.settings.prefsAt ? { at: S.settings.prefsAt, by: S.sync?.deviceId || '', v: prefsPick() } : null; }
+async function pullSharedPrefs(remote) {
+  if (S.settings.prefsSig === undefined) await saveSettings();   // gives this device its starting stamp
+  const p = remote?.prefs; if (!prefsSharing() || !p || typeof p !== 'object' || !p.v || typeof p.v !== 'object') return false;
+  const newDevice = !S.sync.lastSync;
+  if (!newDevice && (+p.at || 0) <= (S.settings.prefsAt || 0)) return false;
+  const before = JSON.stringify(prefsPick());
+  for (const k of prefsKeys()) { const clean = SHARED_PREFS[k]; if (!(k in p.v)) continue; const v = clean(p.v[k]); if (v !== undefined) S.settings[k] = v; }
+  S.settings.prefsAt = Math.max(+p.at || 0, S.settings.prefsAt || 0);
+  SYNC.applyingPrefs = true; try { await saveSettings(); } finally { SYNC.applyingPrefs = false; }
+  if (JSON.stringify(prefsPick()) !== before) { invalidateCaches(); toast(tl('Settings updated to match your other devices')); return true; }
+  return false;
+}
 async function syncNow({ interactive = false } = {}) {
   if (!S.sync?.enabled || WS.active !== 'main') return;   // only "My records" ever syncs
   if (SYNC.busy) { SYNC.again = true; return; }
@@ -2826,6 +2894,7 @@ async function syncNow({ interactive = false } = {}) {
     } else if (remote && S.sync.encrypt && (remote.encAt || 0) > (S.sync.encAt || 0)) { S.sync.encrypt = false; S.sync.encAt = remote.encAt; await saveSync(); }
     if (S.sync.encrypt && !SYNC.key) throw lockedErr();
     await pullSharedKeys(remote);
+    const prefsChanged = await pullSharedPrefs(remote);
     const incoming = [], clashes = [];
     for (const r of remote?.records || []) { const cur = S.recs.get(r.id); const c = detectConflict(cur, r, S.sync.lastSync); if (c) clashes.push(c); if (!cur || (r.updatedAt || 0) > (cur.updatedAt || 0)) incoming.push(r); }
     if (clashes.length) await addConflicts(clashes);
@@ -2839,6 +2908,8 @@ async function syncNow({ interactive = false } = {}) {
     let push = !remote || !!S.sync.reseal;
     const kp = sharedKeysPayload();
     if (kp && (kp.at || 0) > (remote?.keys?.at || 0)) push = true;
+    const pp = prefsSharing() ? prefsPayload() : null;
+    if (pp && pp.at > (+remote?.prefs?.at || 0)) push = true;
     for (const r of S.recs.values()) if (!known.has(r.id) || (r.updatedAt || 0) > known.get(r.id)) { push = true; break; }
     if (push) {
       const payload = { app: 'lineage', version: 4, format: 'sync', updatedAt: Date.now(), by: S.sync.deviceId, encAt: S.sync.encAt || 0, records: [...S.recs.values()] };
@@ -2847,6 +2918,9 @@ async function syncNow({ interactive = false } = {}) {
       const carry = !kp && S.sync.encrypt && remote?.keys && (S.sync.keysOffAt || 0) <= (+remote.keysOffAt || 0) ? remote.keys : null;
       if (kp || carry) payload.keys = kp || carry;
       if (S.sync.keysOffAt) payload.keysOffAt = S.sync.keysOffAt;
+      // settings: this device's if newer, otherwise the synced copy's are passed through untouched
+      const rp = remote?.prefs && typeof remote.prefs === 'object' ? remote.prefs : null;
+      if (pp && (!rp || pp.at >= (+rp.at || 0))) { payload.prefs = pp; if (rp?.v && typeof rp.v === 'object') for (const k of PARTNER_OWN) if (!(k in pp.v) && k in rp.v) pp.v[k] = rp.v[k]; } else if (rp) payload.prefs = rp;
       const data = S.sync.encrypt ? await sealJSON(payload) : JSON.stringify(payload);
       await P.writeRecords(data); S.sync.reseal = false;
     }
@@ -2857,7 +2931,7 @@ async function syncNow({ interactive = false } = {}) {
     S.sync.lastSync = Date.now(); await saveSync();
     const left = SYNC.pendingUp + SYNC.pendingDown;
     setSyncState('ok', [pulled ? `${pulled} change${pulled === 1 ? '' : 's'} from your other devices` : '', left ? `${left} photo${left === 1 ? '' : 's'} still to sync` : ''].filter(Boolean).join(', '));
-    if (pulled || photoChanges) render();
+    if (pulled || photoChanges || prefsChanged) render();
     if (left) scheduleSync(4000);
   } catch (e) {
     if (e.redirecting) return;
@@ -2957,7 +3031,8 @@ function syncSettingsHTMLInner() {
     <div class="actions tight">${st.encrypt ? `<span class="chip ok">${h(tl('Protected with a passphrase'))}</span><button class="btn sm" data-act="syncUnprotect">${h(tl('Turn off protection'))}</button>` : `<button class="btn sm" data-act="syncProtect">${h(tl('Protect synced data with a passphrase'))}</button>`}</div>
     <p class="hint">${st.encrypt ? 'Records and photos are encrypted on this device before they reach your ${h(provName())}. Each device needs the passphrase once.' : 'Optional. Encrypts records and photos before they reach your ${h(provName())}. If the passphrase is lost, the synced copy can\'t be read; your records on each device are unaffected.'}</p>
     ${keySharingHTML(st)}
-    <form id="syncForm" novalidate>${F.check('photos', 'Sync photos as well as records', st.photos !== false)}<p class="hint">${h(tl('Turn off to save storage space or mobile data. Records always sync.'))}</p></form>
+    <form id="syncForm" novalidate>${F.check('photos', 'Sync photos as well as records', st.photos !== false)}<p class="hint">${h(tl('Turn off to save storage space or mobile data. Records always sync.'))}</p>
+    ${F.check('sharePrefs', 'Same settings on all my devices', st.sharePrefs !== false)}<p class="hint">${h(tl('Mode, feature switches, what you keep, units, your names and seller details follow you to every device. The light or dark look, device name and AI keys stay on each device.'))}</p></form>
     <p class="hint">${h(tl('Changes sync shortly after you make them, when Lineage Tracker opens, and when you tap Sync now. If the same record is changed on two devices before either syncs, the later change wins. Google sign-ins last about an hour, so after a break you may need to tap the cloud button once.'))}</p>
     <p class="hint">${h(tl('Sync is not a backup: deleting something deletes it everywhere. The automatic backups below are your safety net.'))}</p>
     <div id="snapBox" class="snapbox"></div>
@@ -2974,7 +3049,14 @@ function mountSyncSettings() {
   loadBackupList();
   $('#cidForm')?.addEventListener('submit', async e => { e.preventDefault(); S.sync = { ...(S.sync || {}), clientId: e.target.elements.clientId.value.trim() }; await saveSync(); toast('Saved'); render(); });
   $('#keyShareForm')?.addEventListener('change', async e => { const ok = await setKeySharing(e.target.checked); if (!ok) e.target.checked = false; else toast(e.target.checked ? tl('Keys will be shared between your devices') : tl('Keys are no longer shared')); });
-  $('#syncForm')?.addEventListener('change', async e => { S.sync.photos = e.target.checked; await saveSync(); toast(e.target.checked ? 'Photos will sync' : 'Only records will sync'); });
+  $('#syncForm')?.addEventListener('change', async e => {
+    if (e.target.name === 'sharePrefs') {
+      S.sync.sharePrefs = e.target.checked; await saveSync();
+      if (e.target.checked) { if (!S.settings.prefsAt) { S.settings.prefsAt = Date.now(); await saveSettings(); } syncNow(); }
+      toast(e.target.checked ? tl('Settings will match on all your devices') : tl('This device keeps its own settings')); return;
+    }
+    S.sync.photos = e.target.checked; await saveSync(); toast(e.target.checked ? 'Photos will sync' : 'Only records will sync');
+  });
 }
 async function initSync() {
   S.sync = (await DB.mainGet('meta', 'sync')) || {}; delete S.sync.key;
@@ -5968,6 +6050,7 @@ function feedbackUrl(extra = {}) {
   return `${SITE()}/feedback.html?${q.toString()}`;
 }
 const WHATS_NEW = {
+  '0.36.0': ['With sync on, your settings now match on every device: mode, feature switches, what you keep, units, names and seller details. Change one on any device and the others follow. The light or dark look, device name and AI keys stay per device. You can turn this off in Sync settings.'],
   '0.35.0': ['Traits can now carry an optional rating from 1 to 10 on each plant, animal or strain. A trait page shows the average, lowest and highest, with the best rated first.'],
   '0.34.0': ['My traits: keep one list of traits, each with a name and an optional description, and flag them on any plant, animal or strain. Open a trait to see everything flagged with it. Flags you made in 0.33 moved into the list automatically.'],
   '0.33.0': ['Settings: Smart features is now one simple section. Pick Off, your Claude or ChatGPT app, or Automatic, then choose where your key is kept: this device, your Dropbox or Drive, or your website account.', 'Packets scanned without AI can now be read later: open a packet and tap Review with AI, or use the notice in Library. Nothing is changed until you tick it and press Add.', 'Traits of interest: flag a trait you like on any plant or animal, kept separate from the log.'],
@@ -7754,7 +7837,7 @@ function pGenetics(_, q) {
   const sexSplit = genes.some(g => g.link !== 'auto');
   const single = genes.length === 1 && genes[0].link === 'auto';
   const grid = single ? (() => { const g = genes[0], m = (GEN_STATE.mother[g.id] || genoChoices(g, 'f')[0]).split('/'), f = (GEN_STATE.father[g.id] || genoChoices(g, 'm')[0]).split('/'); return `<table class="punnett"><tr><th></th>${f.map(y => `<th>${h(y)}</th>`).join('')}</tr>${m.map(x => `<tr><th>${h(x)}</th>${f.map(y => `<td>${h(normGeno(g, x, y))}<small>${h(phenoOf(g, normGeno(g, x, y)))}</small></td>`).join('')}</tr>`).join('')}</table><p class="hint">${h(tl('Mother\'s eggs or ovules down the side, father\'s sperm or pollen across the top.'))}</p>`; })() : '';
-  const parentCol = (who, sex) => `<div class="gen-par"><h3>${h(who === 'mother' ? tl('Mother') : tl('Father'))}</h3>${genes.map(g => `<label class="fld"><span>${h(tl(g.name))}</span><select data-gp="${who}" data-g="${g.id}">${genoChoices(g, sex).map(v => `<option value="${h(v)}" ${GEN_STATE[who][g.id] === v ? 'selected' : ''}>${h(genoLabel(g, v))}</option>`).join('')}</select></label>`).join('')}</div>`;
+  const parentCol = (who, sex) => `<div class="gen-par"><h3>${h(who === 'mother' ? tl('Mother') : tl('Father'))}</h3>${genes.map(g => `<label class="fld"><span>${h(tl(g.name))}</span><select data-gp="${who}" data-g="${h(g.id)}">${genoChoices(g, sex).map(v => `<option value="${h(v)}" ${GEN_STATE[who][g.id] === v ? 'selected' : ''}>${h(genoLabel(g, v))}</option>`).join('')}</select></label>`).join('')}</div>`;
   return `<h1>${h(tl('Colour genetics'))}</h1>
     <p class="muted">${h(tl('Pick the genes, set each parent, and see what to expect in the offspring. Results are odds, not promises: a clutch of 8 won\'t always split exactly.'))}</p>
     ${c ? `<div class="notice">${h(tl('For the cross'))} <b>${h(crossTitle(c))}</b>. <a href="#/cross/${c.id}">${h(tl('Back to the cross'))}</a></div>` : ''}
@@ -12436,6 +12519,7 @@ async function init() {
   const [recs, meta] = [await DB.all('records'), await DB.mainGet('meta', 'settings')];
   recs.forEach(r => S.recs.set(r.id, r));
   if (meta) { const { key, ...rest } = meta; Object.assign(S.settings, rest); }
+  if (S.settings.prefsSig === undefined && typeof prefsStamp === 'function') { prefsStamp(); await DB.mainPut('meta', { ...S.settings, key: 'settings' }); }
   S.undoAt = (await DB.get('meta', 'undo'))?.at || null;
   S.dueState = (await DB.get('meta', 'dueState'))?.state || {};
   { const li = await DB.get('meta', 'lastImport'); if (li) { const { key, ...rest } = li; S.lastImport = rest; } }
