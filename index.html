@@ -334,6 +334,9 @@ input[type="search"]{-webkit-appearance:none;appearance:none}
 .choice label:first-child span{border-left:0}
 .choice input:checked+span{background:var(--leaf);color:#fff}
 .choice input:focus-visible+span{outline:3px solid var(--leaf);outline-offset:-3px}
+.mk-dot{display:inline-block;width:.8em;height:.8em;border-radius:50%;border:1px solid var(--line);margin-right:6px;vertical-align:-1px}
+.mk-box{border:1px solid var(--line);border-radius:var(--r-md);padding:8px 12px;margin:8px 0}
+.mk-box legend{font-weight:600;padding:0 4px}
 .choice-t{margin:12px 0 0;font-weight:600}
 .manual{border:1px solid var(--line);border-radius:var(--r-md);padding:12px 14px;margin:0 0 14px;background:var(--card)}
 .manual ol{margin:6px 0 10px;padding-left:20px}
@@ -750,7 +753,7 @@ function suggestedLanguage() {
   return dev !== 'en' && LT_LANGS.some(l => l[0] === dev) && (S.settings.lang || 'en') !== dev ? dev : null;
 }
 'use strict';
-const VERSION = '0.36.0';
+const VERSION = '0.37.0';
 // Growth phase: the "Made with Lineage Tracker" credit on shared pictures, captions, PDFs and pages is always on.
 // The old switch (settings.shareCredit) is hidden; flip this to read it again.
 const CREDIT_LOCKED_ON = true;
@@ -2830,6 +2833,7 @@ const SHARED_PREFS = {
   postageExtra: v => (typeof v === 'string' || Number.isFinite(v) ? v : undefined),
   reserveBags: v => (Number.isInteger(+v) && +v >= 0 && +v <= 999 ? +v : undefined),
   askPhotoLabel: v => (typeof v === 'boolean' ? v : undefined),
+  crossMarker: v => (['', 'ribbon', 'tag', 'pen', 'other'].includes(v) ? v : undefined),
   wxOff: v => (typeof v === 'boolean' ? v : undefined),
   groupPlants: v => (typeof v === 'string' && v.length <= 20 ? v : undefined),
   groupLibrary: v => (typeof v === 'string' && v.length <= 20 ? v : undefined),
@@ -6050,6 +6054,7 @@ function feedbackUrl(extra = {}) {
   return `${SITE()}/feedback.html?${q.toString()}`;
 }
 const WHATS_NEW = {
+  '0.37.0': ['Crosses: when you start a cross from a plant, the partner list shows the same species only. Tick Show all species for a cross between species.', 'Note how a cross is marked in the garden: bagged, a coloured ribbon, a tag or label, paint or something else. The way you used last is picked next time.', 'Crosses are grouped by year, and the centre + button has View crosses by year once you have recorded one.'],
   '0.36.0': ['With sync on, your settings now match on every device: mode, feature switches, what you keep, units, names and seller details. Change one on any device and the others follow. The light or dark look, device name and AI keys stay per device. You can turn this off in Sync settings.'],
   '0.35.0': ['Traits can now carry an optional rating from 1 to 10 on each plant, animal or strain. A trait page shows the average, lowest and highest, with the best rated first.'],
   '0.34.0': ['My traits: keep one list of traits, each with a name and an optional description, and flag them on any plant, animal or strain. Open a trait to see everything flagged with it. Flags you made in 0.33 moved into the list automatically.'],
@@ -9135,12 +9140,12 @@ function pCrosses(_, q = {}) {
   const clutches = all('clutch').filter(x => kind === 'all' || kind === 'animal').sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   const animalWord = (only === 'animal' || kind === 'animal');
   const crossWord = animalWord ? 'Pairings' : only === 'plant' || kind === 'plant' ? 'Crosses' : 'Crosses and pairings';
-  const row = c => `<li data-s="${h([crossTitle(c), c.method, c.status, c.outcome].join(' ').toLowerCase())}"><a class="row" href="#/cross/${c.id}"><span class="thumb">${ic('cross')}</span><span class="main"><span class="t">${h(crossTitle(c))}</span><span class="s">${h([fmtDate(c.date), c.method, crossStage(c)].filter(Boolean).join(', '))}</span></span></a></li>`;
+  const row = c => `<li data-s="${h([crossTitle(c), c.method, c.status, c.outcome, markerText(c)].join(' ').toLowerCase())}"><a class="row" href="#/cross/${c.id}"><span class="thumb">${ic('cross')}</span><span class="main"><span class="t">${h(crossTitle(c))}</span><span class="s">${markerSwatch(c)}${h([fmtDate(c.date), c.method, crossStage(c), markerText(c)].filter(Boolean).join(', '))}</span></span></a></li>`;
   const crow = x => { const c = get(x.crossId); return `<li data-s="${h((c ? crossTitle(c) : '').toLowerCase())}"><div class="row"><span class="thumb">${ic('tag')}</span><span class="main"><span class="t">${h(c ? crossTitle(c) : 'Pairing removed')}</span><span class="s">${h([fmtDate(x.date), x.kind === 'eggs' ? 'Hatch' : 'Birth', clutchStats(x)].filter(Boolean).join(', '))}</span></span><button class="btn sm" data-act="editClutch" data-id="${x.id}">${h(tl('Edit'))}</button></div></li>`; };
   return `<div class="page-head"><h1>${crossWord}</h1><div class="actions tight"><button class="btn" data-act="newCross">${ic('plus')}${animalWord ? 'Pairing' : 'Cross'}</button>${keepsKind('animal') && kind !== 'plant' ? `<button class="btn" data-act="newClutch">${ic('plus')}${h(tl('Hatch or birth'))}</button>` : ''}${keepsKind('animal') && kind !== 'plant' && on('animalDue') ? `<a class="btn" href="#/hatch">${ic('cal')}${h(tl('Hatch calendar'))}</a>` : ''}</div></div>
   ${searchBox('Search crosses and pairings')}
   ${keepsNow() === 'both' ? `<div class="filters">${[['all', 'All'], ['plant', 'Plants'], ['animal', 'Animals']].map(([k, l]) => `<a class="chip" href="#/crosses?kind=${k}" aria-pressed="${kind === k}">${l}</a>`).join('')}</div>` : ''}
-  ${crosses.length ? `<ul class="list">${crosses.map(row).join('')}</ul>` : emptyBox('Every cross or pairing you record is listed here, newest first.', 'newCross', animalWord ? 'Record a pairing' : 'Record a cross')}
+  ${crosses.length ? crossYearsHTML(crosses, row, typeof q.year === 'string' ? q.year : '') : emptyBox('Every cross or pairing you record is listed here, newest first.', 'newCross', animalWord ? 'Record a pairing' : 'Record a cross')}
   ${clutches.length ? sec('Hatches and births', clutches.length, `<ul class="list">${clutches.map(crow).join('')}</ul>`) : ''}`;
 }
 const crossIsAnimal = c => kindOf(get(c?.motherId) || get(c?.fatherId) || {}) === 'animal';
@@ -11146,6 +11151,83 @@ Object.assign(ACT_GROUPS, {
   newTrait: () => traitSheet(),
   editTrait: el => traitSheet(el.dataset.id),
 });
+
+/* ---------- Crosses: same-species partner list, bagging and markers, crosses by year ---------- */
+const MARKERS = [['', 'Not marked'], ['ribbon', 'Coloured ribbon or tie'], ['tag', 'Tag or label'], ['pen', 'Paint or marker pen'], ['other', 'Something else']];
+const MARKER_COLOURS = { red: '#d32f2f', orange: '#f57c00', yellow: '#fbc02d', green: '#388e3c', blue: '#1976d2', purple: '#7b1fa2', pink: '#e91e63', white: '#ffffff', black: '#212121', brown: '#6d4c41', grey: '#9e9e9e', gray: '#9e9e9e', gold: '#c9a227', silver: '#b0b0b0' };
+const markerKind = c => (MARKERS.some(([v]) => v && v === c?.marker) ? c.marker : '');
+const markerWords = c => String(c?.markerText ?? '').slice(0, 80).trim();
+function markerSwatch(c) {
+  const w = markerWords(c).toLowerCase(), hex = markerKind(c) === 'ribbon' || markerKind(c) === 'pen' ? Object.entries(MARKER_COLOURS).find(([k]) => new RegExp(`\\b${k}\\b`).test(w))?.[1] : null;
+  return hex ? `<span class="mk-dot" style="background:${hex}" aria-hidden="true"></span>` : '';
+}
+/* "Bagged, red ribbon" or "Tag: 26C-1" */
+function markerText(c) {
+  const k = markerKind(c), w = markerWords(c), out = [];
+  if (c?.bagged === true) out.push(tl('Bagged'));
+  if (k === 'ribbon') out.push(w ? tl('{c} ribbon', { c: w }) : tl('Ribbon'));
+  else if (k === 'tag') out.push(w ? `${tl('Tag')}: ${w}` : tl('Tagged'));
+  else if (k === 'pen') out.push(w ? tl('{c} paint or pen mark', { c: w }) : tl('Paint or pen mark'));
+  else if (k === 'other') out.push(w || tl('Marked'));
+  return out.join(', ');
+}
+function markerFieldsHTML(c, plants) {
+  const k = markerKind(c) || (c.id ? '' : (MARKERS.some(([v]) => v && v === S.settings.crossMarker) ? S.settings.crossMarker : ''));
+  return `<fieldset class="mk-box"><legend>${h(tl(plants ? 'Bagging and marking' : 'Marking'))}</legend>
+    ${plants ? F.check('bagged', 'Flowers bagged', c.bagged === true) : ''}
+    <div class="two">${F.select('marker', 'Marked with', k, MARKERS)}
+    <label class="fld" id="mkTextF" ${k ? '' : 'hidden'}><span id="mkTextL">${h(tl(k === 'tag' ? 'What the tag says' : k === 'ribbon' ? 'Ribbon colour' : k === 'pen' ? 'Colour' : 'Details'))}</span><input name="markerText" list="mkColours" value="${h(markerWords(c))}" autocomplete="off" placeholder="${h(tl(k === 'tag' ? 'e.g. the cross code' : 'e.g. red'))}"></label></div>
+    <datalist id="mkColours">${Object.keys(MARKER_COLOURS).filter(x => x !== 'gray').map(x => `<option value="${x[0].toUpperCase() + x.slice(1)}">`).join('')}</datalist>
+    <p class="hint">${h(tl('However you mark your crosses in the garden, note it here so you can match the fruit or seed later. The last way you used is picked for the next cross.'))}</p></fieldset>`;
+}
+function mountMarkerFields(el, form) {
+  const sel = form.elements.marker; if (!sel) return;
+  const upd = () => {
+    const k = sel.value, f = $('#mkTextF', el), l = $('#mkTextL', el), i = form.elements.markerText;
+    f.hidden = !k; l.textContent = tl(k === 'tag' ? 'What the tag says' : k === 'ribbon' ? 'Ribbon colour' : k === 'pen' ? 'Colour' : 'Details');
+    i.placeholder = tl(k === 'tag' ? 'e.g. the cross code' : 'e.g. red');
+    if (k === 'tag' && !i.value && form.elements.code?.value) i.value = form.elements.code.value;
+  };
+  sel.addEventListener('change', upd);
+}
+/* The partner list shows the same species as the parent already picked. A tick shows everything, for crosses between species. */
+function mountSpeciesFilter(el, form) {
+  const selM = form.elements.motherId, selF = form.elements.fatherId; if (!selM || !selF) return;
+  const orig = new Map([[selM, selM.innerHTML], [selF, selF.innerHTML]]);
+  const key = id => { const r = get(id); return r ? spKey(speciesOf(r)) : ''; };
+  const wrap = document.createElement('div');
+  wrap.innerHTML = `<label class="chk" style="min-height:44px"><input type="checkbox" id="allSp"><span>${h(tl('Show all species (for crosses between species)'))}</span></label><p class="hint" id="spHint" hidden></p>`;
+  selM.closest('.two')?.after(wrap);
+  const tick = $('#allSp', wrap), hint = $('#spHint', wrap);
+  const m0 = selM.value, f0 = selF.value;
+  if (m0 && f0 && key(m0) && key(f0) && key(m0) !== key(f0)) tick.checked = true;   // an existing cross between species stays visible
+  const apply = () => {
+    let hidden = 0;
+    for (const [sel, other] of [[selM, selF], [selF, selM]]) {
+      const keep = sel.value, k = other.value ? key(other.value) : '';
+      sel.innerHTML = orig.get(sel);
+      if (!tick.checked && k) {
+        sel.querySelectorAll('option').forEach(o => { if (o.value && o.value !== keep && key(o.value) !== k) { o.remove(); hidden++; } });
+        sel.querySelectorAll('optgroup').forEach(g => { if (!g.querySelector('option')) g.remove(); });
+      }
+      sel.value = keep;
+    }
+    hint.hidden = !hidden; hint.textContent = hidden ? tl('Showing the same species only. Plants and varieties with another species, or no species set, are hidden.') : '';
+  };
+  tick.addEventListener('change', apply);
+  selM.addEventListener('change', apply); selF.addEventListener('change', apply);
+  apply();
+}
+/* Crosses list, by year */
+const crossYear = c => (/^\d{4}/.test(String(c?.date || '')) ? String(c.date).slice(0, 4) : '');
+function crossYearsHTML(crosses, row, yr) {
+  const years = [...new Set(crosses.map(crossYear))].sort((a, b) => (b || '0').localeCompare(a || '0'));
+  if (years.length < 1) return '';
+  const opts = [['', tl('All years')], ...years.map(y => [y || 'none', y || tl('No date')])];
+  const chips = years.length > 1 ? `<div class="filters">${opts.map(([v, l]) => `<a class="chip" href="#/crosses${v ? '?year=' + encodeURIComponent(v) : ''}" aria-pressed="${(yr || '') === v}">${h(l)}</a>`).join('')}</div>` : '';
+  const pick = yr === 'none' ? [''] : yr ? [yr] : years;
+  return chips + pick.map(y => { const list = crosses.filter(c => crossYear(c) === y); return list.length ? sec(y || tl('No date'), list.length, `<ul class="list">${list.map(row).join('')}</ul>`) : ''; }).join('');
+}
 /* v0.25: translation framework, screens and actions (language picker, page frame words) */
 function languageSettingsHTML() {
   const real = LT_LANGS, cur = S.settings.lang && S.settings.lang !== 'auto' ? S.settings.lang : 'en', sug = suggestedLanguage();
@@ -11466,12 +11548,12 @@ function pCross(id) {
   const lots = all('stock').filter(l => l.crossId === id);
   const inds = all('individual').filter(i => i.crossId === id).sort(byCode);
   const notes = notesFor(id);
-  const year = (c.date || today()).slice(0, 4);
+  const year = String(c.date || today()).slice(0, 4);
   const gen = suggestGen(m, f);
   return `<div class="hero"><h1>${h(crossTitle(c))}</h1><p class="sub">${[fmtDate(c.date), c.method, c.status].filter(Boolean).map(h).join(', ')}</p></div>
   ${guardHTML(c.motherId, c.fatherId)}
   ${(() => { const o = overlapInfo(m, f); return o && !/success|fail/i.test(c.status || '') ? `<p class="small${o.ok === false ? ' warn-text' : ''}">${o.ok === false ? `<b>${h(tl('No overlap.'))}</b> ` : ''}${h(o.text.replace(/^No overlap: /, ''))}</p>` : ''; })()}
-  <dl class="facts">${factLink('Mother', m)}${factLink('Father', f)}${factLink('Project', p)}${fact('Result', c.outcome)}${c.goalV ? fact('Made under', `Goal v${c.goalV}`) : ''}${c.attempts ? fact('Attempts', `${c.attempts}${c.fruitSet ? `, ${c.fruitSet} took (${Math.round(c.fruitSet / c.attempts * 100)}%)` : ''}`) : ''}${c.seedsSaved ? fact('Seeds or young', c.seedsSaved) : ''}${kindOf(m || {}) === 'animal' && crossDue(c) ? fact(reproFor(m)?.egg ? 'Hatch due' : 'Birth due', fmtDate(crossDue(c))) : ''}${on('coi') && c.motherId && c.fatherId ? `<div><dt>${h(tl('Offspring inbreeding'))}</dt><dd>${coiChip(coiPair(c.motherId, c.fatherId), kindOf(m || {}), '')}</dd></div>` : ''}</dl>
+  <dl class="facts">${factLink('Mother', m)}${factLink('Father', f)}${factLink('Project', p)}${markerText(c) ? fact('Marked', markerText(c)) : ''}${fact('Result', c.outcome)}${c.goalV ? fact('Made under', `Goal v${c.goalV}`) : ''}${c.attempts ? fact('Attempts', `${c.attempts}${c.fruitSet ? `, ${c.fruitSet} took (${Math.round(c.fruitSet / c.attempts * 100)}%)` : ''}`) : ''}${c.seedsSaved ? fact('Seeds or young', c.seedsSaved) : ''}${kindOf(m || {}) === 'animal' && crossDue(c) ? fact(reproFor(m)?.egg ? 'Hatch due' : 'Birth due', fmtDate(crossDue(c))) : ''}${on('coi') && c.motherId && c.fatherId ? `<div><dt>${h(tl('Offspring inbreeding'))}</dt><dd>${coiChip(coiPair(c.motherId, c.fatherId), kindOf(m || {}), '')}</dd></div>` : ''}</dl>
   ${c.notes ? `<p class="prose">${h(c.notes)}</p>` : ''}
   ${(() => { const s = siteOfProject(p); const wx = s && c.date ? dayWx(s, c.date) : ''; return wx ? `<p class="small muted">Weather that day at ${h(s.name)}: ${h(wx)}</p>` : ''; })()}
   <div class="actions"><button class="btn tagc" data-act="shareCross" data-id="${id}">${ic('share')}Share this ${crossIsAnimal(c) ? 'pairing' : 'cross'}</button>${on('genetics') ? `<a class="btn" href="#/genetics?cross=${id}">${ic('spark')}${h(tl('Genetics'))}</a>` : ''}</div>
@@ -11897,12 +11979,17 @@ function crossSheet({ id, preset = {} } = {}) {
     ${F.text('outcome', 'Result', c.outcome, AX ? 'e.g. 6 fertile eggs, a litter of 5' : PX ? 'e.g. fruit set, 40 seeds' : 'e.g. fruit set, 6 fertile eggs')}
     <details class="more"${c.attempts || c.fruitSet || c.seedsSaved ? ' open' : ''}><summary>${h(tl('Attempts and results'))}</summary><div class="two">${F.text('attempts', AX ? 'Matings' : PX ? 'Flowers pollinated' : 'Flowers pollinated or matings', c.attempts ?? '', 'e.g. 3')}${F.text('fruitSet', 'How many took', c.fruitSet ?? '', 'e.g. 2')}</div>${F.text('seedsSaved', AX ? 'Young born or hatched' : PX ? 'Seeds saved' : 'Seeds saved or young born', c.seedsSaved ?? '')}</details>
     <div id="animalDates" ${on('animalDue') ? '' : 'hidden'}>${F.date('eggsSet', 'Eggs set in incubator or under a hen', c.eggsSet || '')}${F.date('dueDate', 'Due date (leave blank to work it out)', c.dueDate || '')}<p class="hint" id="dueHint"></p></div>
-    ${F.area('notes', 'Details', c.notes, AX ? 'Time of day? How did they get on? Weather?' : 'Flowers bagged? Time of day? Weather?')}`, {
+    ${markerFieldsHTML(c, !AX)}
+    ${F.area('notes', 'Details', c.notes, AX ? 'Time of day? How did they get on? Weather?' : 'Time of day? Weather?')}`, {
     onSave: async d => {
       if (!d.motherId && !d.fatherId) throw new Error('Choose at least one parent');
       const rec = id ? c : { ...preset, id: uid(), type: 'cross' };
       for (const k of ['attempts', 'fruitSet', 'seedsSaved']) d[k] = d[k] === '' ? '' : (parseInt(d[k], 10) >= 0 ? parseInt(d[k], 10) : '');
+      if (!d.marker) delete d.markerText; else d.markerText = String(d.markerText || '').slice(0, 80);
       Object.assign(rec, d);
+      if (!d.marker) { delete rec.marker; delete rec.markerText; }
+      if (rec.bagged !== true) delete rec.bagged;
+      if ((d.marker || '') !== (S.settings.crossMarker || '')) { S.settings.crossMarker = d.marker || ''; await saveSettings(); }
       if (!id) { const gf = goalFor(get(d.projectId)); if (gf) rec.goalV = gf.g.v; }
       await save(rec); afterSave(rec, isNew(id), id ? 'Saved' : `${xcap()} recorded`);
     },
@@ -11916,6 +12003,7 @@ function crossSheet({ id, preset = {} } = {}) {
     $('#guard', el).innerHTML = guardHTML(m, f) + (on('coi') && m && f ? `<p class="small">${coiChip(coiPair(m, f), kindOf(mr || {}), tlx('Offspring inbreeding'))}</p>` : '');
     if (m && m === f && !form.elements.method.value) form.elements.method.value = 'Self-pollinated';
   };
+  mountSpeciesFilter(el, form); mountMarkerFields(el, form);
   form.elements.motherId.addEventListener('change', upd);
   form.elements.fatherId.addEventListener('change', upd);
   form.elements.date.addEventListener('change', upd); form.elements.eggsSet.addEventListener('change', upd);
@@ -11969,6 +12057,7 @@ function captureSheet() {
     ${on('due') ? item('newReminder', 'clock', tl('Set a reminder'), tl('Shows in the due list on the day')) : ''}
     ${all('site').some(s => s.manual) ? item('newReading', 'cloud', tl('Gauge reading'), tl('Rain and temperature from your own instruments')) : ''}
     <h3 class="cap-h">${h(tl('View and share'))}</h3>
+    ${all('cross').length ? `<a class="cap-item" href="#/crosses" data-close>${ic('cross')}<span><b>${h(tl(onlyA ? 'View pairings by year' : 'View crosses by year'))}</b><small>${h(tl('Every cross you have recorded, grouped by year'))}</small></span></a>` : ''}
     <a class="cap-item" href="#/log" data-close>${ic('log')}<span><b>${h(tl('View the log'))}</b><small>${h(tl('Every note, photo and record, newest first'))}</small></span></a>
     ${item('sharePhotos', 'share', tl('Share photos'), tl('A collage, slideshow or picture set from your photos'))}
   </div>

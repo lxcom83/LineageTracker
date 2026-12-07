@@ -931,6 +931,20 @@
             "planEdge": {
               "type": "string",
               "description": "Id of the breeding plan line this cross was recorded from (0.20)."
+            },
+            "bagged": {
+              "type": "boolean"
+            },
+            "marker": {
+              "enum": [
+                "ribbon",
+                "tag",
+                "pen",
+                "other"
+              ]
+            },
+            "markerText": {
+              "type": "string"
             }
           },
           "required": [

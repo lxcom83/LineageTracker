@@ -614,6 +614,10 @@ See the README and CHANGELOG for what's coming next.
 Import accepts the "plan for the app" file made by LT-Planner (`format: "lt-planner-for-app"`). Its `beds` and `systems` become Places (a system becomes a hydro place with `hydro`); planned sowings and reminders are not imported yet. The friendly import format also accepts `places[].hydro` with the same fields as `place.hydro`. Beds already linked to a Place (`place` set) are skipped, and a name that already exists is left alone. At most 2000 beds and 2000 systems are read.
 
 
+### Cross marking (0.37)
+
+Cross fields (0.37): `bagged` (true when the flowers were bagged), `marker` (`ribbon`, `tag`, `pen` or `other`), `markerText` (the colour or what the tag says). All optional.
+
 ### Traits (0.34)
 
 Record type `trait` (0.34): `id`, `name`, `description` (optional). A shared trait that plants, animals and strains are flagged with through `interest[].traitId`.
